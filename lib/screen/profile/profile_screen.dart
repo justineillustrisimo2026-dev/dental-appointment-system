@@ -43,22 +43,22 @@ class _ProfileScreenState extends State<ProfileScreen>
   Uint8List? _profileImageBytes;
   final ImagePicker _picker = ImagePicker();
 
-  // ── LOCAL PALETTE ──
-  static const Color _goldPrimary = Color(0xFFB59410);
-  static const Color _goldMid = Color(0xFFD4AF37);
-  static const Color _goldDeep = Color(0xFFB88A44);
-  static const Color _goldShine = Color(0xFFF0D86C);
+  // ── LOCAL PALETTE (MINT / TEAL / CYAN) ──
+  static const Color _goldPrimary = Color(0xFF00A99D); // primary teal
+  static const Color _goldMid = Color(0xFF26C6DA); // fresh cyan
+  static const Color _goldDeep = Color(0xFF00897B); // deep teal
+  static const Color _goldShine = Color(0xFF9DF2D6); // mint shine
 
   bool get isDark => _isDarkMode;
-  Color get bg => isDark ? const Color(0xFF1A160F) : const Color(0xFFF9F9F9);
-  Color get cardBg => isDark ? const Color(0xFF262016) : Colors.white;
+  Color get bg => isDark ? const Color(0xFF0A1716) : const Color(0xFFF5FBFA);
+  Color get cardBg => isDark ? const Color(0xFF112423) : Colors.white;
   Color get innerSurface =>
-      isDark ? const Color(0xFF332B1E) : const Color(0xFFFAF6EE);
-  Color get ink => isDark ? const Color(0xFFFAF6EE) : const Color(0xFF2C2410);
+      isDark ? const Color(0xFF183230) : const Color(0xFFF1FAF8);
+  Color get ink => isDark ? const Color(0xFFF1FAF8) : const Color(0xFF0F2E2C);
   Color get inkMuted =>
-      isDark ? const Color(0xFFA6967A) : const Color(0xFF8A7A5A);
+      isDark ? const Color(0xFF8FB5B0) : const Color(0xFF5E8A86);
   Color get bdr =>
-      isDark ? const Color(0xFF403626) : _goldMid.withOpacity(0.20);
+      isDark ? const Color(0xFF1F3F3C) : _goldMid.withOpacity(0.20);
   LinearGradient get goldGradient => const LinearGradient(
     begin: Alignment.topLeft,
     end: Alignment.bottomRight,

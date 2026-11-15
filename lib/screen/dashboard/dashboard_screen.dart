@@ -1,6 +1,7 @@
 // ignore_for_file: unnecessary_underscores, deprecated_member_use
 import 'dart:async';
 //import 'dart:typed_data'; // ── ADDED FOR MEMORY IMAGE SUPPORT ──
+import 'package:dentalclinicsystem/screen/dashboard/appointment_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -15,6 +16,8 @@ import 'dentist_profile_screen.dart';
 import 'service_details_screen.dart';
 import 'staff_profile_screen.dart';
 import '../auth/login_screen.dart';
+// ── NEW IMPORT ADDED HERE ──
+import '../screen/dashboard/appointment_service.dart';
 
 // ── MAIN DASHBOARD SCREEN: Hosts the home feed, services, calendar, and profile sections. ──
 import 'app_theme.dart';
@@ -79,6 +82,11 @@ class _DashboardScreenState extends State<DashboardScreen>
   @override
   void initState() {
     super.initState();
+
+    // ── NEW: LISTEN FOR DENTIST APPROVALS ──
+    AppointmentService.instance.addListener(_syncAppointments);
+    _syncAppointments(); // Initial sync
+
     _heroAnim = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 800),
@@ -116,6 +124,9 @@ class _DashboardScreenState extends State<DashboardScreen>
 
   @override
   void dispose() {
+    // ── NEW: REMOVE LISTENER ──
+    AppointmentService.instance.removeListener(_syncAppointments);
+
     _heroAnim.dispose();
     _fabAnim.dispose();
     _scrollCtrl.dispose();
@@ -124,6 +135,23 @@ class _DashboardScreenState extends State<DashboardScreen>
     _searchCtrl.dispose();
     _searchFocus.dispose();
     super.dispose();
+  }
+
+  // ── NEW: SYNC SERVICE DATA TO LOCAL LIST ──
+  void _syncAppointments() {
+    final serviceAppts = AppointmentService.instance.getForPatient(
+      widget.patientName,
+    );
+    for (var sa in serviceAppts) {
+      final index = appointments.indexWhere((a) => a['id'] == sa['id']);
+      if (index == -1) {
+        appointments.add(Map<String, dynamic>.from(sa));
+      } else {
+        // Update the status instantly if the dentist approved/declined
+        appointments[index]['status'] = sa['status'];
+      }
+    }
+    if (mounted) setState(() {});
   }
 
   // ── APPOINTMENT HANDLER: Adds a new booking to the state. ──
@@ -662,7 +690,7 @@ class _DashboardScreenState extends State<DashboardScreen>
     return Column(
       children: [
         SizedBox(
-          height: 260,
+          height: 240,
           child: PageView.builder(
             controller: _bannerPageCtrl,
             physics: const BouncingScrollPhysics(),
@@ -679,11 +707,12 @@ class _DashboardScreenState extends State<DashboardScreen>
             return AnimatedContainer(
               duration: const Duration(milliseconds: 300),
               margin: const EdgeInsets.symmetric(horizontal: 4),
-              width: active ? 22 : 8,
+              width: active ? 26 : 8,
               height: 8,
               decoration: BoxDecoration(
+                gradient: active ? goldGradient : null,
                 color: active
-                    ? AppTheme.goldPrimary
+                    ? null
                     : (isDark ? Colors.white24 : Colors.grey.shade300),
                 borderRadius: BorderRadius.circular(4),
               ),
@@ -700,6 +729,7 @@ class _DashboardScreenState extends State<DashboardScreen>
     String btnTxt = "";
     String targetServiceId = "";
     String imagePath = 'assets/Dr_krischelle.png';
+    String tag = "";
 
     // Exactly 3 Banners as requested
     if (index == 0) {
@@ -707,44 +737,132 @@ class _DashboardScreenState extends State<DashboardScreen>
       sub = _getSubText();
       btnTxt = 'Book Appointment';
       imagePath = 'assets/Dr_krischelle.png';
+      tag = 'WELCOME';
     } else if (index == 1) {
       title = 'Achieve\nPerfect Alignment';
       sub = 'Explore our modern braces options for a confident look.';
       btnTxt = 'Learn More';
       targetServiceId = 'braces';
       imagePath = 'assets/smile2.png';
+      tag = 'FEATURED';
     } else {
       title = 'Time for your\nCheckup?';
       sub = 'Prevent cavities before they start. Schedule a cleaning today.';
       btnTxt = 'Schedule Now';
       targetServiceId = 'cleaning';
       imagePath = 'assets/smile3.png';
+      tag = 'CHECK-UP';
     }
+
+    final double w = MediaQuery.of(context).size.width;
 
     return Container(
       margin: const EdgeInsets.symmetric(horizontal: 20),
       decoration: BoxDecoration(
         gradient: goldGradient,
-        borderRadius: BorderRadius.circular(28),
+        borderRadius: BorderRadius.circular(30),
         boxShadow: profileShadow,
       ),
       clipBehavior: Clip.hardEdge,
       child: Stack(
         children: [
+          // soft decorative circles
           Positioned(
-            left: 20,
+            right: -50,
+            top: -50,
+            child: Container(
+              width: 190,
+              height: 190,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: Colors.white.withOpacity(0.10),
+              ),
+            ),
+          ),
+          Positioned(
+            left: -40,
+            bottom: -60,
+            child: Container(
+              width: 170,
+              height: 170,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: Colors.white.withOpacity(0.08),
+              ),
+            ),
+          ),
+          // framed picture on the right
+          Positioned(
+            right: 16,
+            top: 16,
+            bottom: 16,
+            width: w * 0.36,
+            child: Container(
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(24),
+                border: Border.all(
+                  color: Colors.white.withOpacity(0.85),
+                  width: 3,
+                ),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withOpacity(0.15),
+                    blurRadius: 14,
+                    offset: const Offset(0, 6),
+                  ),
+                ],
+              ),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(21),
+                child: Image.asset(
+                  imagePath,
+                  fit: BoxFit.cover,
+                  alignment: Alignment.topCenter,
+                  errorBuilder: (context, error, stackTrace) => Container(
+                    color: Colors.white24,
+                    child: const Center(
+                      child: Icon(Icons.broken_image, color: Colors.white54),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+          // text + button on the left
+          Positioned(
+            left: 22,
             top: 0,
             bottom: 0,
-            width: MediaQuery.of(context).size.width * 0.45,
+            width: w * 0.48,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color: Colors.white.withOpacity(0.22),
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: Text(
+                    tag,
+                    style: GoogleFonts.dmSans(
+                      color: Colors.white,
+                      fontSize: 10,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: 1.4,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 10),
                 Text(
                   title,
                   style: GoogleFonts.dmSans(
                     color: Colors.white,
-                    fontSize: 24,
+                    fontSize: 22,
                     fontWeight: FontWeight.w900,
                     height: 1.1,
                   ),
@@ -753,7 +871,7 @@ class _DashboardScreenState extends State<DashboardScreen>
                 Text(
                   sub,
                   style: GoogleFonts.dmSans(
-                    color: Colors.white.withOpacity(0.85),
+                    color: Colors.white.withOpacity(0.88),
                     fontSize: 12,
                     fontWeight: FontWeight.w500,
                     height: 1.3,
@@ -792,7 +910,7 @@ class _DashboardScreenState extends State<DashboardScreen>
                   },
                   child: Container(
                     padding: const EdgeInsets.symmetric(
-                      horizontal: 20,
+                      horizontal: 16,
                       vertical: 10,
                     ),
                     decoration: BoxDecoration(
@@ -800,44 +918,38 @@ class _DashboardScreenState extends State<DashboardScreen>
                       borderRadius: BorderRadius.circular(30),
                       boxShadow: [
                         BoxShadow(
-                          color: AppTheme.goldDeep.withOpacity(0.2),
-                          blurRadius: 8,
+                          color: AppTheme.goldDeep.withOpacity(0.25),
+                          blurRadius: 10,
                           offset: const Offset(0, 4),
                         ),
                       ],
                     ),
-                    child: Text(
-                      btnTxt,
-                      style: GoogleFonts.dmSans(
-                        color: AppTheme.textDark,
-                        fontWeight: FontWeight.w800,
-                        fontSize: 13,
-                      ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Flexible(
+                          child: Text(
+                            btnTxt,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: GoogleFonts.dmSans(
+                              color: AppTheme.textDark,
+                              fontWeight: FontWeight.w800,
+                              fontSize: 12.5,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        const Icon(
+                          Icons.arrow_forward_rounded,
+                          size: 14,
+                          color: AppTheme.goldPrimary,
+                        ),
+                      ],
                     ),
                   ),
                 ),
               ],
-            ),
-          ),
-          Positioned(
-            right: 0,
-            top: 0,
-            bottom: 0,
-            width: MediaQuery.of(context).size.width * 0.45,
-            child: ClipRRect(
-              borderRadius: const BorderRadius.horizontal(
-                left: Radius.circular(30),
-              ),
-              child: Image.asset(
-                imagePath,
-                fit: BoxFit.cover,
-                errorBuilder: (context, error, stackTrace) => Container(
-                  color: Colors.white24,
-                  child: const Center(
-                    child: Icon(Icons.broken_image, color: Colors.white54),
-                  ),
-                ),
-              ),
             ),
           ),
         ],
@@ -1290,7 +1402,21 @@ class _DashboardScreenState extends State<DashboardScreen>
     );
   }
 
-  // ── SERVICE CARD: Individual service preview with image and details. ──
+  // ── Colors sampled from the featured banner (cyan → mint) ──
+  static const Color _svcCyan = Color(0xFF1AB5CB);
+  static const Color _svcMint = Color(0xFF6FDDBF);
+  static const Color _svcTeal = Color(0xFF12A9BE); // text / icons / borders
+  static const LinearGradient _svcGradient = LinearGradient(
+    begin: Alignment.topLeft,
+    end: Alignment.bottomRight,
+    colors: [_svcCyan, _svcMint],
+  );
+
+  // ── SERVICES SECTION ──
+
+  // ── SERVICES SECTION ──
+
+  // ── SERVICE CARD: Square card, bordered image with floating chips. ──
   Widget _serviceFullCard(Map<String, dynamic> s) {
     return GestureDetector(
       onTap: () async {
@@ -1308,130 +1434,214 @@ class _DashboardScreenState extends State<DashboardScreen>
         }
       },
       child: Container(
-        width: 300,
+        width: 280,
+        height: 280, // square
         margin: const EdgeInsets.only(right: 16),
+        padding: const EdgeInsets.all(12),
         decoration: BoxDecoration(
           color: cardBg,
-          borderRadius: BorderRadius.circular(24),
+          borderRadius: BorderRadius.circular(28),
           border: Border.all(color: bdr),
           boxShadow: profileShadow,
         ),
         child: Column(
-          mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            ClipRRect(
-              borderRadius: const BorderRadius.vertical(
-                top: Radius.circular(23),
-              ),
-              child: Image.asset(
-                s['img'] as String,
-                height: 140,
+            // ── Image with gradient border (same ring as the specialists) ──
+            Expanded(
+              child: Container(
                 width: double.infinity,
-                fit: BoxFit.cover,
-                errorBuilder: (context, error, stackTrace) => Container(
-                  height: 140,
-                  width: double.infinity,
-                  color: innerSurface,
-                  child: Icon(
-                    Icons.image_not_supported_rounded,
-                    color: txtMuted.withOpacity(0.5),
-                    size: 40,
+                padding: const EdgeInsets.all(3),
+                decoration: BoxDecoration(
+                  gradient: _svcGradient,
+                  borderRadius: BorderRadius.circular(22),
+                  boxShadow: [
+                    BoxShadow(
+                      color: _svcTeal.withOpacity(0.3),
+                      blurRadius: 14,
+                      offset: const Offset(0, 5),
+                    ),
+                  ],
+                ),
+                child: Container(
+                  padding: const EdgeInsets.all(3),
+                  decoration: BoxDecoration(
+                    color: cardBg,
+                    borderRadius: BorderRadius.circular(19),
+                  ),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(16),
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        Image.asset(
+                          s['img'] as String,
+                          fit: BoxFit.cover,
+                          errorBuilder: (context, error, stackTrace) =>
+                              Container(
+                                color: innerSurface,
+                                child: Icon(
+                                  Icons.image_not_supported_rounded,
+                                  color: txtMuted.withOpacity(0.5),
+                                  size: 36,
+                                ),
+                              ),
+                        ),
+                        Positioned.fill(
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              gradient: LinearGradient(
+                                begin: Alignment.topCenter,
+                                end: Alignment.bottomCenter,
+                                colors: [
+                                  Colors.black.withOpacity(0.12),
+                                  Colors.transparent,
+                                  Colors.black.withOpacity(0.40),
+                                ],
+                                stops: const [0, 0.5, 1],
+                              ),
+                            ),
+                          ),
+                        ),
+                        // price chip
+                        Positioned(
+                          top: 8,
+                          left: 8,
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 5,
+                            ),
+                            decoration: BoxDecoration(
+                              gradient: _svcGradient,
+                              borderRadius: BorderRadius.circular(20),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: _svcTeal.withOpacity(0.4),
+                                  blurRadius: 8,
+                                  offset: const Offset(0, 3),
+                                ),
+                              ],
+                            ),
+                            child: Text(
+                              s['p'] as String,
+                              style: GoogleFonts.dmSans(
+                                color: Colors.white,
+                                fontWeight: FontWeight.w800,
+                                fontSize: 12,
+                              ),
+                            ),
+                          ),
+                        ),
+                        // duration chip
+                        Positioned(
+                          bottom: 8,
+                          left: 8,
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 9,
+                              vertical: 4,
+                            ),
+                            decoration: BoxDecoration(
+                              color: Colors.black.withOpacity(0.45),
+                              borderRadius: BorderRadius.circular(20),
+                              border: Border.all(
+                                color: Colors.white.withOpacity(0.2),
+                              ),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Icon(
+                                  Icons.access_time_rounded,
+                                  size: 12,
+                                  color: Colors.white,
+                                ),
+                                const SizedBox(width: 4),
+                                Text(
+                                  s['dur'] as String,
+                                  style: GoogleFonts.dmSans(
+                                    color: Colors.white,
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),
             ),
-            Expanded(
-              child: Padding(
-                padding: const EdgeInsets.all(20),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      s['n'] as String,
-                      style: GoogleFonts.dmSans(
-                        color: txt,
-                        fontWeight: FontWeight.w900,
-                        fontSize: 18,
+
+            // ── Details ──
+            Padding(
+              padding: const EdgeInsets.fromLTRB(6, 10, 4, 2),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    s['n'] as String,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: GoogleFonts.dmSans(
+                      color: txt,
+                      fontWeight: FontWeight.w900,
+                      fontSize: 17,
+                      letterSpacing: -0.3,
+                    ),
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    s['desc'] as String,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: GoogleFonts.dmSans(
+                      color: txtMuted,
+                      fontSize: 12,
+                      height: 1.45,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(
+                        'Learn More',
+                        style: GoogleFonts.dmSans(
+                          color: _svcTeal,
+                          fontWeight: FontWeight.w800,
+                          fontSize: 13,
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 10),
-                    Row(
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 6,
-                          ),
-                          decoration: BoxDecoration(
-                            color: AppTheme.goldPrimary.withOpacity(0.1),
-                            borderRadius: BorderRadius.circular(8),
-                            border: Border.all(
-                              color: AppTheme.goldPrimary.withOpacity(0.2),
+                      Container(
+                        width: 32,
+                        height: 32,
+                        decoration: BoxDecoration(
+                          gradient: _svcGradient,
+                          shape: BoxShape.circle,
+                          boxShadow: [
+                            BoxShadow(
+                              color: _svcTeal.withOpacity(0.35),
+                              blurRadius: 10,
+                              offset: const Offset(0, 4),
                             ),
-                          ),
-                          child: Text(
-                            s['p'] as String,
-                            style: GoogleFonts.dmSans(
-                              color: AppTheme.goldPrimary,
-                              fontWeight: FontWeight.w800,
-                              fontSize: 13,
-                            ),
-                          ),
+                          ],
                         ),
-                        const SizedBox(width: 8),
-                        Icon(
-                          Icons.access_time_rounded,
-                          size: 14,
-                          color: txtMuted,
-                        ),
-                        const SizedBox(width: 4),
-                        Text(
-                          s['dur'] as String,
-                          style: GoogleFonts.dmSans(
-                            color: txtMuted,
-                            fontSize: 12,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 16),
-                    Container(height: 1, color: bdr),
-                    const SizedBox(height: 12),
-                    Text(
-                      s['desc'] as String,
-                      style: GoogleFonts.dmSans(
-                        color: txtMuted,
-                        fontSize: 13,
-                        height: 1.5,
-                        fontWeight: FontWeight.w500,
-                      ),
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    const Spacer(),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.end,
-                      children: [
-                        Text(
-                          'Learn More',
-                          style: GoogleFonts.dmSans(
-                            color: AppTheme.goldPrimary,
-                            fontWeight: FontWeight.w800,
-                            fontSize: 13,
-                          ),
-                        ),
-                        const SizedBox(width: 4),
-                        const Icon(
+                        child: const Icon(
                           Icons.arrow_forward_rounded,
-                          color: AppTheme.goldPrimary,
+                          color: Colors.white,
                           size: 16,
                         ),
-                      ],
-                    ),
-                  ],
-                ),
+                      ),
+                    ],
+                  ),
+                ],
               ),
             ),
           ],
@@ -1466,7 +1676,12 @@ class _DashboardScreenState extends State<DashboardScreen>
     );
   }
 
-  // ── SPECIALIST CARD: Individual dentist profile preview. ──
+  // NOTE: uses _svcCyan, _svcMint, _svcTeal and _svcGradient, which are
+  // already defined in services_section.dart (same State class).
+
+  // ── MEET OUR SPECIALISTS SECTION ──
+
+  // ── SPECIALIST CARD: Round portrait with gradient ring. ──
   Widget _specialistCard(Map<String, String> d) {
     return GestureDetector(
       onTap: () {
@@ -1480,91 +1695,110 @@ class _DashboardScreenState extends State<DashboardScreen>
         );
       },
       child: Container(
-        width: 160,
+        width: 156,
         margin: const EdgeInsets.only(right: 16),
+        padding: const EdgeInsets.fromLTRB(14, 18, 14, 14),
         decoration: BoxDecoration(
           color: cardBg,
-          borderRadius: BorderRadius.circular(20),
+          borderRadius: BorderRadius.circular(80),
           border: Border.all(color: bdr),
           boxShadow: profileShadow,
         ),
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            // ── Round portrait with gradient ring ──
             Container(
-              height: 150,
-              width: double.infinity,
+              width: 112,
+              height: 112,
+              padding: const EdgeInsets.all(4),
               decoration: BoxDecoration(
-                gradient: goldGradient,
-                borderRadius: const BorderRadius.vertical(
-                  top: Radius.circular(18),
-                ),
+                shape: BoxShape.circle,
+                gradient: _svcGradient,
+                boxShadow: [
+                  BoxShadow(
+                    color: _svcTeal.withOpacity(0.35),
+                    blurRadius: 16,
+                    offset: const Offset(0, 6),
+                  ),
+                ],
               ),
-              child: ClipRRect(
-                borderRadius: const BorderRadius.vertical(
-                  top: Radius.circular(18),
+              child: Container(
+                padding: const EdgeInsets.all(3),
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: cardBg,
                 ),
-                child: Image.asset(
-                  d['img']!,
-                  fit: BoxFit.fitHeight,
-                  alignment: Alignment.bottomCenter,
-                  errorBuilder: (context, error, stackTrace) => const Icon(
-                    Icons.person_rounded,
-                    color: Colors.white54,
-                    size: 40,
+                child: ClipOval(
+                  child: DecoratedBox(
+                    decoration: const BoxDecoration(gradient: _svcGradient),
+                    child: Image.asset(
+                      d['img']!,
+                      width: double.infinity,
+                      height: double.infinity,
+                      fit: BoxFit.cover,
+                      alignment: Alignment.topCenter,
+                      errorBuilder: (context, error, stackTrace) => const Icon(
+                        Icons.person_rounded,
+                        color: Colors.white70,
+                        size: 44,
+                      ),
+                    ),
                   ),
                 ),
               ),
             ),
-            Expanded(
-              child: Padding(
-                padding: const EdgeInsets.all(14),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Text(
-                      d['name']!,
-                      style: GoogleFonts.dmSans(
-                        color: txt,
-                        fontWeight: FontWeight.w800,
-                        fontSize: 16,
-                      ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      d['spec']!,
-                      style: GoogleFonts.dmSans(
-                        color: AppTheme.goldPrimary,
-                        fontSize: 12,
-                        fontWeight: FontWeight.w700,
-                      ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    const Spacer(),
-                    Row(
-                      children: [
-                        Text(
-                          'View Profile',
-                          style: GoogleFonts.dmSans(
-                            color: txtMuted,
-                            fontSize: 11,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                        const SizedBox(width: 4),
-                        const Icon(
-                          Icons.arrow_forward_rounded,
-                          size: 14,
-                          color: AppTheme.goldPrimary,
-                        ),
-                      ],
-                    ),
-                  ],
+            const SizedBox(height: 14),
+            Text(
+              d['name']!,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.center,
+              style: GoogleFonts.dmSans(
+                color: txt,
+                fontWeight: FontWeight.w900,
+                fontSize: 15,
+                letterSpacing: -0.2,
+              ),
+            ),
+            const SizedBox(height: 6),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+              decoration: BoxDecoration(
+                color: _svcTeal.withOpacity(0.12),
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(color: _svcTeal.withOpacity(0.25)),
+              ),
+              child: Text(
+                d['spec']!,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: GoogleFonts.dmSans(
+                  color: _svcTeal,
+                  fontSize: 11,
+                  fontWeight: FontWeight.w800,
                 ),
+              ),
+            ),
+            const Spacer(),
+            // round arrow button
+            Container(
+              width: 36,
+              height: 36,
+              decoration: BoxDecoration(
+                gradient: _svcGradient,
+                shape: BoxShape.circle,
+                boxShadow: [
+                  BoxShadow(
+                    color: _svcTeal.withOpacity(0.35),
+                    blurRadius: 10,
+                    offset: const Offset(0, 4),
+                  ),
+                ],
+              ),
+              child: const Icon(
+                Icons.arrow_forward_rounded,
+                color: Colors.white,
+                size: 18,
               ),
             ),
           ],
@@ -1597,7 +1831,11 @@ class _DashboardScreenState extends State<DashboardScreen>
     );
   }
 
-  // ── STAFF CARD: Individual staff profile preview. ──
+  // NOTE: uses _svcCyan, _svcMint, _svcTeal and _svcGradient from
+  // services_section.dart (same State class).
+
+  // ── STAFF CARD: Round portrait with gradient ring (matches specialists). ──
+  // Use a list height of about 270 for the row that holds these cards.
   Widget _staffCard(Map<String, String> s) {
     return GestureDetector(
       onTap: () {
@@ -1610,73 +1848,110 @@ class _DashboardScreenState extends State<DashboardScreen>
         );
       },
       child: Container(
-        width: 160,
+        width: 156,
         margin: const EdgeInsets.only(right: 16),
+        padding: const EdgeInsets.fromLTRB(14, 18, 14, 14),
         decoration: BoxDecoration(
           color: cardBg,
-          borderRadius: BorderRadius.circular(20),
+          borderRadius: BorderRadius.circular(80),
           border: Border.all(color: bdr),
           boxShadow: profileShadow,
         ),
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            // Round portrait with gradient ring
             Container(
-              height: 150,
-              width: double.infinity,
+              width: 112,
+              height: 112,
+              padding: const EdgeInsets.all(4),
               decoration: BoxDecoration(
-                gradient: goldGradient,
-                borderRadius: const BorderRadius.vertical(
-                  top: Radius.circular(18),
-                ),
+                shape: BoxShape.circle,
+                gradient: _svcGradient,
+                boxShadow: [
+                  BoxShadow(
+                    color: _svcTeal.withOpacity(0.35),
+                    blurRadius: 16,
+                    offset: const Offset(0, 6),
+                  ),
+                ],
               ),
-              child: ClipRRect(
-                borderRadius: const BorderRadius.vertical(
-                  top: Radius.circular(18),
+              child: Container(
+                padding: const EdgeInsets.all(3),
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: cardBg,
                 ),
-                child: Image.asset(
-                  s['img']!,
-                  fit: BoxFit.fitHeight,
-                  alignment: Alignment.bottomCenter,
-                  errorBuilder: (context, error, stackTrace) => const Icon(
-                    Icons.person_rounded,
-                    color: Colors.white54,
-                    size: 40,
+                child: ClipOval(
+                  child: DecoratedBox(
+                    decoration: const BoxDecoration(gradient: _svcGradient),
+                    child: Image.asset(
+                      s['img']!,
+                      width: double.infinity,
+                      height: double.infinity,
+                      fit: BoxFit.cover,
+                      alignment: Alignment.topCenter,
+                      errorBuilder: (context, error, stackTrace) => const Icon(
+                        Icons.person_rounded,
+                        color: Colors.white70,
+                        size: 44,
+                      ),
+                    ),
                   ),
                 ),
               ),
             ),
-            Expanded(
-              child: Padding(
-                padding: const EdgeInsets.all(14),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Text(
-                      s['name']!,
-                      style: GoogleFonts.dmSans(
-                        color: txt,
-                        fontWeight: FontWeight.w800,
-                        fontSize: 14,
-                        height: 1.2,
-                      ),
-                      maxLines: 3,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      s['role']!,
-                      style: GoogleFonts.dmSans(
-                        color: AppTheme.goldPrimary,
-                        fontSize: 12,
-                        fontWeight: FontWeight.w700,
-                      ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ],
+            const SizedBox(height: 14),
+            Text(
+              s['name']!,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.center,
+              style: GoogleFonts.dmSans(
+                color: txt,
+                fontWeight: FontWeight.w900,
+                fontSize: 14,
+                height: 1.2,
+                letterSpacing: -0.2,
+              ),
+            ),
+            const SizedBox(height: 6),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+              decoration: BoxDecoration(
+                color: _svcTeal.withOpacity(0.12),
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(color: _svcTeal.withOpacity(0.25)),
+              ),
+              child: Text(
+                s['role']!,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: GoogleFonts.dmSans(
+                  color: _svcTeal,
+                  fontSize: 11,
+                  fontWeight: FontWeight.w800,
                 ),
+              ),
+            ),
+            const Spacer(),
+            Container(
+              width: 36,
+              height: 36,
+              decoration: BoxDecoration(
+                gradient: _svcGradient,
+                shape: BoxShape.circle,
+                boxShadow: [
+                  BoxShadow(
+                    color: _svcTeal.withOpacity(0.35),
+                    blurRadius: 10,
+                    offset: const Offset(0, 4),
+                  ),
+                ],
+              ),
+              child: const Icon(
+                Icons.arrow_forward_rounded,
+                color: Colors.white,
+                size: 18,
               ),
             ),
           ],
@@ -1685,76 +1960,236 @@ class _DashboardScreenState extends State<DashboardScreen>
     );
   }
 
-  // ── REDESIGNED TIPS SECTION ──
+  // ── DENTAL TIPS SECTION: Illustrated header on every card. ──
   Widget _tipsSection() {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 20),
-          child: _secTitle('Dental Tips'),
-        ),
-        const SizedBox(height: 14),
-        SizedBox(
-          height: 280, // Height increased to confidently hold full descriptions
-          child: ListView.builder(
-            scrollDirection: Axis.horizontal,
-            physics: const BouncingScrollPhysics(),
-            padding: const EdgeInsets.only(left: 20, right: 4),
-            itemCount: MockData.tips.length,
-            itemBuilder: (context, index) {
-              final tip = MockData.tips[index];
-              return Container(
-                width: 300,
-                margin: const EdgeInsets.only(right: 16),
-                padding: const EdgeInsets.all(20),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              Container(
+                width: 4,
+                height: 38,
                 decoration: BoxDecoration(
-                  color: cardBg,
-                  borderRadius: BorderRadius.circular(24),
-                  border: Border.all(color: bdr),
-                  boxShadow: profileShadow,
+                  gradient: _svcGradient,
+                  borderRadius: BorderRadius.circular(4),
                 ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Row(
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.all(10),
-                          decoration: BoxDecoration(
-                            color: AppTheme.goldPrimary.withOpacity(0.12),
-                            shape: BoxShape.circle,
-                          ),
-                          child: Icon(
-                            tip['i'] as IconData,
-                            color: AppTheme.goldPrimary,
-                            size: 20,
-                          ),
-                        ),
-                        const SizedBox(width: 14),
-                        Expanded(
-                          child: Text(
-                            tip['t'] as String,
-                            style: GoogleFonts.dmSans(
-                              color: txt,
-                              fontWeight: FontWeight.w800,
-                              fontSize: 18,
-                              height: 1.2,
-                            ),
-                          ),
-                        ),
-                      ],
+                    _secTitle('Dental Tips'),
+                    const SizedBox(height: 2),
+                    Text(
+                      'Small habits for a healthier smile',
+                      style: GoogleFonts.dmSans(
+                        color: txtMuted,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w500,
+                      ),
                     ),
-                    const SizedBox(height: 16),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 18),
+        SizedBox(
+          height: 310,
+          child: ListView.builder(
+            scrollDirection: Axis.horizontal,
+            physics: const BouncingScrollPhysics(),
+            padding: const EdgeInsets.only(left: 20, right: 4, bottom: 12),
+            itemCount: MockData.tips.length,
+            itemBuilder: (context, index) =>
+                _tipCard(MockData.tips[index], index),
+          ),
+        ),
+      ],
+    );
+  }
+
+  // ── TIP CARD: Gradient banner (optional photo), icon badge, full text. ──
+  Widget _tipCard(Map<String, dynamic> tip, int index) {
+    // Optional: add an 'img' asset path to a tip in mock_data.dart and it
+    // shows as the banner picture. Without one, a decorative banner is used.
+    final String? imgPath = tip['img'] as String?;
+
+    return Container(
+      width: 290,
+      margin: const EdgeInsets.only(right: 16),
+      decoration: BoxDecoration(
+        color: cardBg,
+        borderRadius: BorderRadius.circular(28),
+        border: Border.all(color: bdr),
+        boxShadow: profileShadow,
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(27),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // ── Banner ──
+            SizedBox(
+              height: 110,
+              width: double.infinity,
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  const DecoratedBox(
+                    decoration: BoxDecoration(gradient: _svcGradient),
+                  ),
+                  if (imgPath != null)
+                    Image.asset(
+                      imgPath,
+                      fit: BoxFit.cover,
+                      errorBuilder: (context, error, stackTrace) =>
+                          const SizedBox.shrink(),
+                    ),
+                  if (imgPath != null)
+                    DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          colors: [
+                            Colors.black.withOpacity(0.05),
+                            Colors.black.withOpacity(0.35),
+                          ],
+                        ),
+                      ),
+                    ),
+                  // decorative circles
+                  Positioned(
+                    top: -34,
+                    right: -22,
+                    child: Container(
+                      width: 120,
+                      height: 120,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: Colors.white.withOpacity(0.16),
+                      ),
+                    ),
+                  ),
+                  Positioned(
+                    bottom: -40,
+                    left: -20,
+                    child: Container(
+                      width: 100,
+                      height: 100,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: Colors.white.withOpacity(0.10),
+                      ),
+                    ),
+                  ),
+                  // big faded icon watermark
+                  if (imgPath == null)
+                    Positioned(
+                      right: 18,
+                      bottom: -10,
+                      child: Icon(
+                        tip['i'] as IconData,
+                        size: 92,
+                        color: Colors.white.withOpacity(0.28),
+                      ),
+                    ),
+                  // glass icon badge
+                  Positioned(
+                    left: 20,
+                    top: 20,
+                    child: Container(
+                      width: 52,
+                      height: 52,
+                      decoration: BoxDecoration(
+                        color: Colors.white.withOpacity(0.28),
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                          color: Colors.white.withOpacity(0.5),
+                          width: 1.5,
+                        ),
+                      ),
+                      child: Icon(
+                        tip['i'] as IconData,
+                        color: Colors.white,
+                        size: 26,
+                      ),
+                    ),
+                  ),
+                  // tip number chip
+                  Positioned(
+                    right: 16,
+                    top: 16,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 5,
+                      ),
+                      decoration: BoxDecoration(
+                        color: Colors.black.withOpacity(0.28),
+                        borderRadius: BorderRadius.circular(20),
+                        border: Border.all(
+                          color: Colors.white.withOpacity(0.2),
+                        ),
+                      ),
+                      child: Text(
+                        'TIP ${(index + 1).toString().padLeft(2, '0')}',
+                        style: GoogleFonts.dmSans(
+                          color: Colors.white,
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: 0.8,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+
+            // ── Text ──
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(20, 16, 20, 18),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      tip['t'] as String,
+                      style: GoogleFonts.dmSans(
+                        color: txt,
+                        fontWeight: FontWeight.w900,
+                        fontSize: 18,
+                        height: 1.2,
+                        letterSpacing: -0.3,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    Container(
+                      width: 36,
+                      height: 3,
+                      decoration: BoxDecoration(
+                        gradient: _svcGradient,
+                        borderRadius: BorderRadius.circular(3),
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    // full description, scrolls if it is long
                     Expanded(
                       child: SingleChildScrollView(
                         physics: const BouncingScrollPhysics(),
                         child: Text(
                           tip['d'] as String,
-                          // Exact typography match from Services descriptions, full text shown with no cut
                           style: GoogleFonts.dmSans(
                             color: txt.withOpacity(0.85),
-                            fontSize: 16,
+                            fontSize: 14,
                             fontWeight: FontWeight.w500,
                             height: 1.6,
                           ),
@@ -1763,11 +2198,11 @@ class _DashboardScreenState extends State<DashboardScreen>
                     ),
                   ],
                 ),
-              );
-            },
-          ),
+              ),
+            ),
+          ],
         ),
-      ],
+      ),
     );
   }
 

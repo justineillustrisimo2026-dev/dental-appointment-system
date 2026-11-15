@@ -30,23 +30,23 @@ class _AboutClinicScreenState extends State<AboutClinicScreen> {
     }
   }
 
-  // ── EXACT PALETTE & SHADOWS ──
+  // ── MINT / TEAL / CYAN PALETTE & SHADOWS ──
   static const Color _cardWhite = Color(0xFFFFFFFF);
-  static const Color _inputCream = Color(0xFFFAF6EE);
-  static const Color _goldDeep = Color(0xFFB88A44);
-  static const Color _goldMid = Color(0xFFD4AF37);
-  static const Color _goldShine = Color(0xFFF0D86C);
-  static const Color _goldPrimary = Color(0xFFB59410);
-  static const Color _textDark = Color(0xFF2C2410);
-  static const Color _textMuted = Color(0xFF8A7A5A);
+  static const Color _inputCream = Color(0xFFF1FAF8); // soft mint tint
+  static const Color _goldDeep = Color(0xFF00897B); // deep teal
+  static const Color _goldMid = Color(0xFF26C6DA); // fresh cyan
+  static const Color _goldShine = Color(0xFF9DF2D6); // mint shine
+  static const Color _goldPrimary = Color(0xFF00A99D); // primary teal
+  static const Color _textDark = Color(0xFF0F2E2C); // deep teal-black
+  static const Color _textMuted = Color(0xFF5E8A86); // muted teal-grey
 
-  Color get bg => isDark ? const Color(0xFF1A160F) : const Color(0xFFF9F9F9);
-  Color get cardBg => isDark ? const Color(0xFF262016) : _cardWhite;
-  Color get innerSurface => isDark ? const Color(0xFF332B1E) : _inputCream;
+  Color get bg => isDark ? const Color(0xFF0A1716) : const Color(0xFFF5FBFA);
+  Color get cardBg => isDark ? const Color(0xFF112423) : _cardWhite;
+  Color get innerSurface => isDark ? const Color(0xFF183230) : _inputCream;
   Color get ink => isDark ? _inputCream : _textDark;
-  Color get inkMuted => isDark ? const Color(0xFFA6967A) : _textMuted;
+  Color get inkMuted => isDark ? const Color(0xFF8FB5B0) : _textMuted;
   Color get bdr =>
-      isDark ? const Color(0xFF403626) : _goldMid.withOpacity(0.20);
+      isDark ? const Color(0xFF1F3F3C) : _goldMid.withOpacity(0.20);
 
   LinearGradient get goldGradient => const LinearGradient(
     begin: Alignment.topLeft,

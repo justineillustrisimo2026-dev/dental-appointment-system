@@ -20,13 +20,13 @@ class _WelcomeScreenState extends State<WelcomeScreen>
   late Animation<double> _fadeAnim;
   late Animation<Offset> _slideAnim;
 
-  // ──  PALETTE ──
+  // ──  PALETTE (MINT / TEAL / CYAN THEME) ──
   static const Color _cardWhite = Color(0xFFFFFFFF);
-  static const Color _goldDeep = Color(0xFFB88A44);
-  static const Color _goldMid = Color(0xFFD4AF37);
-  static const Color _goldShine = Color(0xFFF0D86C);
-  static const Color _goldPrimary = Color(0xFFB59410);
-  static const Color _textMuted = Color(0xFF8A7A5A);
+  static const Color _goldDeep = Color(0xFF00897B); // deep teal
+  static const Color _goldMid = Color(0xFF26C6DA); // fresh cyan
+  static const Color _goldShine = Color(0xFF9DF2D6); // mint shine
+  static const Color _goldPrimary = Color(0xFF00A99D); // primary teal
+  static const Color _textMuted = Color(0xFF5E8A86); // muted teal-grey
 
   // Exact 4-step gradient matching the Login Button
   LinearGradient get goldGradient => const LinearGradient(
@@ -255,7 +255,7 @@ class _WelcomeScreenState extends State<WelcomeScreen>
   }
 }
 
-// ── PERFECTED GOLD PAINTER ──
+// ── PERFECTED GOLD PAINTER (now renders in mint/teal/cyan via the gradient) ──
 class PerfectGoldPainter extends CustomPainter {
   final LinearGradient gradient;
   PerfectGoldPainter(this.gradient);

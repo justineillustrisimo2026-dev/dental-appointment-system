@@ -3,15 +3,15 @@
 import 'package:flutter/material.dart';
 
 class AppTheme {
-  // ── EXACT PALETTE ──
+  // ── MINT / TEAL / CYAN PALETTE ──
   static const Color cardWhite = Color(0xFFFFFFFF);
-  static const Color inputCream = Color(0xFFFAF6EE);
-  static const Color goldDeep = Color(0xFFB88A44);
-  static const Color goldMid = Color(0xFFD4AF37);
-  static const Color goldShine = Color(0xFFF0D86C);
-  static const Color goldPrimary = Color(0xFFB59410);
-  static const Color textDark = Color(0xFF2C2410);
-  static const Color textMuted = Color(0xFF8A7A5A);
+  static const Color inputCream = Color(0xFFF1FAF8); // soft mint tint
+  static const Color goldDeep = Color(0xFF00897B); // deep teal
+  static const Color goldMid = Color(0xFF26C6DA); // fresh cyan
+  static const Color goldShine = Color(0xFF9DF2D6); // mint shine
+  static const Color goldPrimary = Color(0xFF00A99D); // primary teal
+  static const Color textDark = Color(0xFF0F2E2C); // deep teal-black
+  static const Color textMuted = Color(0xFF5E8A86); // muted teal-grey
 
   static LinearGradient get goldGradient => const LinearGradient(
     begin: Alignment.topLeft,
@@ -22,18 +22,18 @@ class AppTheme {
 
   // ── DYNAMIC THEME COLORS ──
   static Color bg(bool isDark) =>
-      isDark ? const Color(0xFF1A160F) : const Color(0xFFF9F9F9);
+      isDark ? const Color(0xFF0A1716) : const Color(0xFFF5FBFA);
   static Color cardBg(bool isDark) =>
-      isDark ? const Color(0xFF262016) : cardWhite;
+      isDark ? const Color(0xFF112423) : cardWhite;
   static Color surface(bool isDark) =>
-      isDark ? const Color(0xFF1A160F) : Colors.white;
+      isDark ? const Color(0xFF0A1716) : Colors.white;
   static Color innerSurface(bool isDark) =>
-      isDark ? const Color(0xFF332B1E) : inputCream;
+      isDark ? const Color(0xFF183230) : inputCream;
   static Color txt(bool isDark) => isDark ? inputCream : textDark;
   static Color txtMuted(bool isDark) =>
-      isDark ? const Color(0xFFA6967A) : textMuted;
+      isDark ? const Color(0xFF8FB5B0) : textMuted;
   static Color bdr(bool isDark) =>
-      isDark ? const Color(0xFF403626) : goldMid.withOpacity(0.20);
+      isDark ? const Color(0xFF1F3F3C) : goldMid.withOpacity(0.20);
 
   // ── INPUT TEXT COLOR (Forces stark black text on light mode) ──
   static Color inputTxt(bool isDark) => isDark ? Colors.white : Colors.black;
@@ -47,7 +47,7 @@ class AppTheme {
   ];
 }
 
-// ── PERFECTED GOLD PAINTER ──
+// ── PERFECTED GOLD PAINTER (renders in mint/teal/cyan via the gradient) ──
 class PerfectGoldPainter extends CustomPainter {
   final LinearGradient gradient;
   PerfectGoldPainter(this.gradient);

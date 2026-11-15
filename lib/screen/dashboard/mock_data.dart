@@ -268,31 +268,34 @@ class MockData {
   ];
 
   static const List<Map<String, String>> dentists = [
-    // ── DENTIST DATA ──
+    // ── DENTIST DATA (IDs Added) ──
     {
-      'name': 'Dr. Krischelle Ayunan',
+      'id': 'd1',
+      'name': 'Dr. Lerah Mapula',
       'spec': 'Lead Orthodontist & Endodontist',
-      'img': 'assets/krischelle.png',
+      'img': 'assets/lerah.png',
       'desc':
-          'Dr. Ayunan is dedicated to providing personalized, high-quality dental care. With an expert background in advanced orthodontics, she ensures every patient achieves their masterpiece smile utilizing modern, pain-free techniques and precision care.',
+          'Dr. Mapula is dedicated to providing personalized, high-quality dental care. With an expert background in advanced orthodontics, she ensures every patient achieves their masterpiece smile utilizing modern, pain-free techniques and precision care.',
       'services':
           'Consultation, Panoramic X-ray, Tooth Extraction, Cleaning, Dental Filling, Braces Installation, Braces Adjustment, Root Canal, Teeth Bleaching, Dentures, Dental Crown, Dental Bridge',
     },
     {
-      'name': 'Dr. Clyde Cabahug',
+      'id': 'd2',
+      'name': 'Dr. Justine Illustrisimo',
       'spec': 'General Dentist',
-      'img': 'assets/clyde.png',
+      'img': 'assets/justine.png',
       'desc':
-          'Dr. Cabahug specializes in comprehensive general dentistry. With a gentle approach and a focus on preventative care, he is committed to maintaining optimal oral health for patients of all ages, ensuring a comfortable and stress-free experience.',
+          'Dr. Illustrisimo specializes in comprehensive general dentistry. With a gentle approach and a focus on preventative care, she is committed to maintaining optimal oral health for patients of all ages, ensuring a comfortable and stress-free experience.',
       'services':
           'Consultation, Panoramic X-ray, Tooth Extraction, Cleaning, Dental Filling, Teeth Bleaching, Dentures, Dental Crown, Dental Bridge',
     },
     {
-      'name': 'Dr. Ericka Lee',
+      'id': 'd3',
+      'name': 'Dr. Riana Jane Pepito',
       'spec': 'Oral Surgeon',
-      'img': 'assets/ericka.png',
+      'img': 'assets/riana.png',
       'desc':
-          'Dr. Lee provides comprehensive dental care with a gentle touch, focusing on patient comfort and long-term oral health.',
+          'Dr. Pepito provides comprehensive dental care with a gentle touch, focusing on patient comfort and long-term oral health.',
       'services':
           'Consultation, Panoramic X-ray, Tooth Extraction, Cleaning, Dental Filling, Teeth Bleaching, Wisdom Tooth, Dentures, Dental Crown, Dental Bridge',
     },

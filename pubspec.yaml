@@ -10,29 +10,25 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
-
+  camera: ^0.11.0 # <-- ADD THIS LINE
   cupertino_icons: ^1.0.8
   image_picker: ^1.2.2
-  mobile_scanner: ^5.1.1 # Moved here from the bottom
+  mobile_scanner: ^5.1.1
   intl: ^0.20.2
   google_fonts: ^8.0.2
   google_maps_flutter: ^2.17.0
   url_launcher: ^6.3.2
   webview_flutter: ^4.8.0
-  http: ^1.2.0 #  FOR API CONNECTION
+  http: ^1.2.0
+  image_picker_for_web: ^3.0.0  # <-- ADD THIS FOR WEB CAMERA/IMAGE SUPPORT
 
 dev_dependencies:
   flutter_test:
     sdk: flutter
   flutter_lints: ^6.0.0
 
-
-
 flutter:
   uses-material-design: true
-
-
-
 
   assets:
     - assets/clinic_logo.png
@@ -60,6 +56,10 @@ flutter:
     - assets/christine.png
     - assets/arnette.png
     - assets/ericka.png
+    - assets/justine.png
+    - assets/riana.png  
+    - assets/lerah.png
+
   fonts:
     - family: DMSans
       fonts:
@@ -71,7 +71,3 @@ flutter:
         - asset: assets/fonts/Cinzel-Regular.ttf
         - asset: assets/fonts/Cinzel-Bold.ttf
           weight: 700
-
-
-
-    

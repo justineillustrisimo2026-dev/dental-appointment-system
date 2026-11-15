@@ -18,17 +18,17 @@ class _GetStartedScreenState extends State<GetStartedScreen>
   late Animation<double> _fadeAnim;
   late Animation<Offset> _slideAnim;
 
-  // ── EXACT PREMIUM GOLD PALETTE ──
-  static const Color _goldDeep = Color(0xFFB88A44);
-  static const Color _goldMid = Color(0xFFD4AF37);
-  static const Color _goldShine = Color(0xFFF0D86C);
-  static const Color _goldPrimary = Color(0xFFB59410);
+  // ── MINT / TEAL / CYAN PALETTE ──
+  static const Color _goldDeep = Color(0xFF00897B); // deep teal
+  static const Color _goldMid = Color(0xFF26C6DA); // fresh cyan
+  static const Color _goldShine = Color(0xFF9DF2D6); // mint shine
+  static const Color _goldPrimary = Color(0xFF00A99D); // primary teal
 
   // ── PURE WHITE BACKGROUND & DARK TEXT ──
   static const Color _bgWhite = Colors.white;
-  static const Color _textDark = Color(0xFF2C2410);
+  static const Color _textDark = Color(0xFF0F2E2C); // deep teal-black
 
-  // Exact 4-step gradient matching the Login Screen curves and button
+  // Exact 4-step gradient matching the Welcome Screen curves and button
   LinearGradient get goldGradient => const LinearGradient(
     begin: Alignment.topLeft,
     end: Alignment.bottomRight,
@@ -36,8 +36,12 @@ class _GetStartedScreenState extends State<GetStartedScreen>
     stops: [0.0, 0.35, 0.65, 1.0],
   );
 
-  // Solid gold/yellow for the circle behind the doctor
-  static const Color _solidCircleGold = Color(0xFFD6B24A);
+  // ── DOCTOR IMAGE TUNING ──
+  // Circle diameter. The doctor is centered inside this width.
+  static const double _circleSize = 300;
+  // Total image height. The extra height above the circle is how far her
+  // head pops out (370 - 300 = 70px). Increase for more pop-out.
+  static const double _imageHeight = 370;
 
   @override
   void initState() {
@@ -137,33 +141,118 @@ class _GetStartedScreenState extends State<GetStartedScreen>
                   child: SlideTransition(
                     position: _slideAnim,
                     child: SizedBox(
-                      height: 320, // Taller container to allow head pop-out
+                      height: 320, // Head is allowed to overflow above this
                       width: double.infinity,
                       child: Stack(
                         alignment: Alignment.bottomCenter,
                         clipBehavior: Clip.none,
                         children: [
-                          // 1. The Solid Gold Circle
+                          // 1. The Glossy Gradient Circle
                           Positioned(
                             bottom: 0,
                             child: Container(
-                              width: 300,
-                              height: 300,
-                              decoration: const BoxDecoration(
+                              width: _circleSize,
+                              height: _circleSize,
+                              decoration: BoxDecoration(
                                 shape: BoxShape.circle,
-                                color:
-                                    _solidCircleGold, // Solid color from your image
+                                // Same gradient as the "Let's Get Started" button
+                                gradient: goldGradient,
+                                // Glassy rim
+                                // ignore: deprecated_member_use
+                                border: Border.all(
+                                  // ignore: deprecated_member_use
+                                  color: Colors.white.withOpacity(0.55),
+                                  width: 3,
+                                ),
+                                boxShadow: [
+                                  // Deep floating shadow for depth
+                                  BoxShadow(
+                                    // ignore: deprecated_member_use
+                                    color: _goldDeep.withOpacity(0.35),
+                                    blurRadius: 40,
+                                    spreadRadius: 2,
+                                    offset: const Offset(0, 20),
+                                  ),
+                                  // Soft cyan glow around the edge
+                                  BoxShadow(
+                                    // ignore: deprecated_member_use
+                                    color: _goldMid.withOpacity(0.25),
+                                    blurRadius: 28,
+                                    spreadRadius: -2,
+                                    offset: const Offset(0, 6),
+                                  ),
+                                ],
+                              ),
+                              child: ClipOval(
+                                child: Stack(
+                                  fit: StackFit.expand,
+                                  children: [
+                                    // Inner shading: darker toward the bottom-right for roundness
+                                    Container(
+                                      decoration: BoxDecoration(
+                                        gradient: RadialGradient(
+                                          center: const Alignment(0.6, 0.9),
+                                          radius: 1.0,
+                                          colors: [
+                                            // ignore: deprecated_member_use
+                                            _goldDeep.withOpacity(0.45),
+                                            // ignore: deprecated_member_use
+                                            _goldDeep.withOpacity(0.0),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+                                    // Shine: bright glossy highlight at the top-left
+                                    Container(
+                                      decoration: BoxDecoration(
+                                        gradient: RadialGradient(
+                                          center: const Alignment(-0.55, -0.7),
+                                          radius: 0.85,
+                                          colors: [
+                                            // ignore: deprecated_member_use
+                                            Colors.white.withOpacity(0.6),
+                                            // ignore: deprecated_member_use
+                                            Colors.white.withOpacity(0.0),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+                                    // Thin inner ring for a polished look
+                                    Padding(
+                                      padding: const EdgeInsets.all(14),
+                                      child: DecoratedBox(
+                                        decoration: BoxDecoration(
+                                          shape: BoxShape.circle,
+                                          border: Border.all(
+                                            // ignore: deprecated_member_use
+                                            color: Colors.white.withOpacity(
+                                              0.28,
+                                            ),
+                                            width: 1.5,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
                               ),
                             ),
                           ),
-                          // 2. The Doctor Image (Bottom aligned, popping out the top)
+                          // 2. The Doctor Image: centered in the circle, body
+                          //    clipped to the circle, head popping out the top
                           Positioned(
                             bottom: 0,
-                            child: Image.asset(
-                              'assets/krischelle.png',
-                              height: 370, // Taller than the circle
-                              fit: BoxFit.contain,
-                              alignment: Alignment.bottomCenter,
+                            child: SizedBox(
+                              width: _circleSize,
+                              height: _imageHeight,
+                              child: ClipPath(
+                                clipper: const _PopOutClipper(),
+                                child: Image.asset(
+                                  'assets/krischelle.png',
+                                  fit: BoxFit.contain,
+                                  alignment: Alignment.bottomCenter,
+                                ),
+                              ),
                             ),
                           ),
                         ],
@@ -265,7 +354,26 @@ class _GetStartedScreenState extends State<GetStartedScreen>
   }
 }
 
-// ── PERFECTED GOLD PAINTER (Exact copy from your Login Screen) ──
+// ── POP-OUT CLIPPER ──
+// Keeps the bottom half of the image inside the circle's curve, and lets
+// everything above the circle's center line show in full. That's what makes
+// the head "lap" over the top of the circle.
+class _PopOutClipper extends CustomClipper<Path> {
+  const _PopOutClipper();
+
+  @override
+  Path getClip(Size size) {
+    final double r = size.width / 2;
+    return Path()
+      ..addOval(Rect.fromCircle(center: Offset(r, size.height - r), radius: r))
+      ..addRect(Rect.fromLTRB(0, 0, size.width, size.height - r));
+  }
+
+  @override
+  bool shouldReclip(covariant CustomClipper<Path> oldClipper) => false;
+}
+
+// ── PERFECTED GOLD PAINTER (same as Welcome Screen, now renders in mint/teal/cyan) ──
 class PerfectGoldPainter extends CustomPainter {
   final LinearGradient gradient;
   PerfectGoldPainter(this.gradient);

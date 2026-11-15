@@ -13,24 +13,24 @@ class DentistProfileScreen extends StatelessWidget {
     required this.isDarkMode,
   });
 
-  // ── EXACT PALETTE & SHADOWS ──
+  // ── MINT / TEAL / CYAN PALETTE & SHADOWS ──
   static const Color _cardWhite = Color(0xFFFFFFFF);
-  static const Color _inputCream = Color(0xFFFAF6EE);
-  static const Color _goldDeep = Color(0xFFB88A44);
-  static const Color _goldMid = Color(0xFFD4AF37);
-  static const Color _goldShine = Color(0xFFF0D86C);
-  static const Color _goldPrimary = Color(0xFFB59410);
-  static const Color _textDark = Color(0xFF2C2410);
-  static const Color _textMuted = Color(0xFF8A7A5A);
+  static const Color _inputCream = Color(0xFFF1FAF8); // soft mint tint
+  static const Color _goldDeep = Color(0xFF00897B); // deep teal
+  static const Color _goldMid = Color(0xFF26C6DA); // fresh cyan
+  static const Color _goldShine = Color(0xFF9DF2D6); // mint shine
+  static const Color _goldPrimary = Color(0xFF00A99D); // primary teal
+  static const Color _textDark = Color(0xFF0F2E2C); // deep teal-black
+  static const Color _textMuted = Color(0xFF5E8A86); // muted teal-grey
 
-  Color get bg => isDark ? const Color(0xFF1A160F) : const Color(0xFFF9F9F9);
-  Color get cardBg => isDark ? const Color(0xFF262016) : _cardWhite;
-  Color get innerSurface => isDark ? const Color(0xFF332B1E) : _inputCream;
+  Color get bg => isDark ? const Color(0xFF0A1716) : const Color(0xFFF5FBFA);
+  Color get cardBg => isDark ? const Color(0xFF112423) : _cardWhite;
+  Color get innerSurface => isDark ? const Color(0xFF183230) : _inputCream;
   Color get txt => isDark ? _inputCream : _textDark;
-  Color get txtMuted => isDark ? const Color(0xFFA6967A) : _textMuted;
+  Color get txtMuted => isDark ? const Color(0xFF8FB5B0) : _textMuted;
   Color get bdr =>
       // ignore: deprecated_member_use
-      isDark ? const Color(0xFF403626) : _goldMid.withOpacity(0.20);
+      isDark ? const Color(0xFF1F3F3C) : _goldMid.withOpacity(0.20);
 
   bool get isDark => isDarkMode;
 
@@ -39,6 +39,13 @@ class DentistProfileScreen extends StatelessWidget {
     end: Alignment.bottomRight,
     colors: [_goldDeep, _goldMid, _goldShine, _goldMid],
     stops: [0.0, 0.35, 0.65, 1.0],
+  );
+
+  // Clean two-tone gradient for rings, chips and small accents
+  LinearGradient get ringGradient => const LinearGradient(
+    begin: Alignment.topLeft,
+    end: Alignment.bottomRight,
+    colors: [_goldMid, _goldShine],
   );
 
   @override
@@ -85,7 +92,7 @@ class DentistProfileScreen extends StatelessWidget {
         body: CustomScrollView(
           physics: const BouncingScrollPhysics(),
           slivers: [
-            // ── PREMIUM COLLAPSING HEADER ──
+            // ── HERO HEADER: gradient, large portrait, curved sheet ──
             SliverAppBar(
               expandedHeight: 420.0,
               pinned: true,
@@ -103,6 +110,7 @@ class DentistProfileScreen extends StatelessWidget {
                     decoration: BoxDecoration(
                       color: Colors.black.withOpacity(0.3),
                       shape: BoxShape.circle,
+                      border: Border.all(color: Colors.white.withOpacity(0.25)),
                     ),
                     child: const Icon(
                       Icons.arrow_back_rounded,
@@ -118,6 +126,32 @@ class DentistProfileScreen extends StatelessWidget {
                     Container(
                       decoration: BoxDecoration(gradient: goldGradient),
                     ),
+                    // decorative circles
+                    Positioned(
+                      top: -50,
+                      right: -40,
+                      child: Container(
+                        width: 220,
+                        height: 220,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: Colors.white.withOpacity(0.14),
+                        ),
+                      ),
+                    ),
+                    Positioned(
+                      top: 120,
+                      left: -70,
+                      child: Container(
+                        width: 180,
+                        height: 180,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: Colors.white.withOpacity(0.10),
+                        ),
+                      ),
+                    ),
+                    // large full-height portrait (same size as before)
                     Image.asset(
                       dentist['img']!,
                       fit: BoxFit.fitHeight,
@@ -131,17 +165,33 @@ class DentistProfileScreen extends StatelessWidget {
                             ),
                           ),
                     ),
+                    // soft fade into the page
                     Positioned(
                       bottom: -2,
                       left: 0,
                       right: 0,
-                      height: 80,
+                      height: 90,
                       child: Container(
                         decoration: BoxDecoration(
                           gradient: LinearGradient(
                             begin: Alignment.topCenter,
                             end: Alignment.bottomCenter,
                             colors: [bg.withOpacity(0.0), bg],
+                          ),
+                        ),
+                      ),
+                    ),
+                    // curved sheet that the content slides up into
+                    Positioned(
+                      bottom: -1,
+                      left: 0,
+                      right: 0,
+                      height: 40,
+                      child: Container(
+                        decoration: BoxDecoration(
+                          color: bg,
+                          borderRadius: const BorderRadius.vertical(
+                            top: Radius.circular(36),
                           ),
                         ),
                       ),
@@ -154,7 +204,7 @@ class DentistProfileScreen extends StatelessWidget {
             // ── PROFILE CONTENT ──
             SliverToBoxAdapter(
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(24, 10, 24, 40),
+                padding: const EdgeInsets.fromLTRB(24, 0, 24, 40),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.center,
                   children: [
@@ -167,6 +217,7 @@ class DentistProfileScreen extends StatelessWidget {
                         fontSize: 28,
                         fontWeight: FontWeight.w900,
                         height: 1.1,
+                        letterSpacing: -0.5,
                       ),
                     ),
                     const SizedBox(height: 12),
@@ -182,78 +233,162 @@ class DentistProfileScreen extends StatelessWidget {
                           color: _goldPrimary.withOpacity(0.3),
                         ),
                       ),
-                      child: Text(
-                        dentist['spec']!,
-                        style: GoogleFonts.dmSans(
-                          color: _goldPrimary,
-                          fontSize: 14,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: 0.5,
-                        ),
-                      ),
-                    ),
-
-                    const SizedBox(height: 36),
-
-                    // ── EDITORIAL ABOUT SECTION ──
-                    Container(
-                      padding: const EdgeInsets.all(28),
-                      decoration: BoxDecoration(
-                        color: cardBg,
-                        borderRadius: BorderRadius.circular(28),
-                        border: Border.all(color: bdr),
-                        boxShadow: [
-                          BoxShadow(
-                            color: _goldDeep.withOpacity(0.06),
-                            blurRadius: 24,
-                            offset: const Offset(0, 8),
-                          ),
-                        ],
-                      ),
-                      child: Column(
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
                         children: [
-                          Icon(
-                            Icons.format_quote_rounded,
-                            color: _goldPrimary.withOpacity(0.4),
-                            size: 36,
+                          const Icon(
+                            Icons.verified_rounded,
+                            color: _goldPrimary,
+                            size: 16,
                           ),
-                          const SizedBox(height: 8),
+                          const SizedBox(width: 6),
                           Text(
-                            dentist['desc'] ?? '',
-                            textAlign: TextAlign.center,
+                            dentist['spec']!,
                             style: GoogleFonts.dmSans(
-                              color: txt,
-                              fontSize: 15,
-                              fontWeight: FontWeight.w500,
-                              height: 1.7,
-                              fontStyle: FontStyle.italic,
+                              color: _goldPrimary,
+                              fontSize: 14,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: 0.3,
                             ),
                           ),
                         ],
                       ),
                     ),
 
-                    const SizedBox(height: 40),
+                    const SizedBox(height: 32),
 
-                    // ── ORGANIZED 2-COLUMN SERVICES GRID ──
-                    Align(
-                      alignment: Alignment.centerLeft,
-                      child: _secTitle('Expertise & Services'),
+                    // ── ABOUT CARD ──
+                    Container(
+                      width: double.infinity,
+                      clipBehavior: Clip.antiAlias,
+                      decoration: BoxDecoration(
+                        color: cardBg,
+                        borderRadius: BorderRadius.circular(28),
+                        border: Border.all(color: bdr),
+                        boxShadow: [
+                          BoxShadow(
+                            color: _goldDeep.withOpacity(0.08),
+                            blurRadius: 24,
+                            offset: const Offset(0, 8),
+                          ),
+                        ],
+                      ),
+                      child: Stack(
+                        children: [
+                          // big faded quote mark as a design accent
+                          Positioned(
+                            top: -6,
+                            right: 10,
+                            child: Icon(
+                              Icons.format_quote_rounded,
+                              color: _goldPrimary.withOpacity(0.10),
+                              size: 110,
+                            ),
+                          ),
+                          Padding(
+                            padding: const EdgeInsets.all(24),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  children: [
+                                    Container(
+                                      width: 36,
+                                      height: 36,
+                                      decoration: BoxDecoration(
+                                        gradient: ringGradient,
+                                        shape: BoxShape.circle,
+                                        boxShadow: [
+                                          BoxShadow(
+                                            color: _goldPrimary.withOpacity(
+                                              0.35,
+                                            ),
+                                            blurRadius: 10,
+                                            offset: const Offset(0, 4),
+                                          ),
+                                        ],
+                                      ),
+                                      child: const Icon(
+                                        Icons.person_rounded,
+                                        color: Colors.white,
+                                        size: 18,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 12),
+                                    Text(
+                                      'About',
+                                      style: GoogleFonts.dmSans(
+                                        color: txt,
+                                        fontSize: 17,
+                                        fontWeight: FontWeight.w900,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 16),
+                                Text(
+                                  dentist['desc'] ?? '',
+                                  style: GoogleFonts.dmSans(
+                                    color: txt.withOpacity(0.88),
+                                    fontSize: 14.5,
+                                    fontWeight: FontWeight.w500,
+                                    height: 1.7,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+
+                    const SizedBox(height: 36),
+
+                    // ── SERVICES HEADER with count ──
+                    Row(
+                      children: [
+                        _secTitle('Expertise & Services'),
+                        const Spacer(),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 6,
+                          ),
+                          decoration: BoxDecoration(
+                            gradient: ringGradient,
+                            borderRadius: BorderRadius.circular(20),
+                            boxShadow: [
+                              BoxShadow(
+                                color: _goldPrimary.withOpacity(0.3),
+                                blurRadius: 8,
+                                offset: const Offset(0, 3),
+                              ),
+                            ],
+                          ),
+                          child: Text(
+                            '${activeServices.length} services',
+                            style: GoogleFonts.dmSans(
+                              color: Colors.white,
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                     const SizedBox(height: 20),
+
+                    // ── 2-COLUMN SERVICES GRID ──
                     GridView.builder(
                       padding: EdgeInsets.zero,
-                      shrinkWrap:
-                          true, // Crucial for using GridView inside a ScrollView
-                      physics:
-                          const NeverScrollableScrollPhysics(), // Disables inner scrolling
+                      shrinkWrap: true,
+                      physics: const NeverScrollableScrollPhysics(),
                       gridDelegate:
                           const SliverGridDelegateWithFixedCrossAxisCount(
-                            crossAxisCount: 2, // 2 Perfectly aligned columns
+                            crossAxisCount: 2,
                             crossAxisSpacing: 12,
                             mainAxisSpacing: 12,
-                            childAspectRatio:
-                                2.8, // Adjusts the height of the boxes
+                            childAspectRatio: 2.6,
                           ),
                       itemCount: activeServices.length,
                       itemBuilder: (context, index) {
@@ -261,15 +396,12 @@ class DentistProfileScreen extends StatelessWidget {
                           padding: const EdgeInsets.symmetric(horizontal: 12),
                           decoration: BoxDecoration(
                             color: cardBg,
-                            borderRadius: BorderRadius.circular(16),
-                            border: Border.all(
-                              color: _goldMid.withOpacity(0.3),
-                              width: 1.5,
-                            ),
+                            borderRadius: BorderRadius.circular(18),
+                            border: Border.all(color: bdr, width: 1.2),
                             boxShadow: [
                               BoxShadow(
-                                color: _goldDeep.withOpacity(0.04),
-                                blurRadius: 8,
+                                color: _goldDeep.withOpacity(0.06),
+                                blurRadius: 10,
                                 offset: const Offset(0, 4),
                               ),
                             ],
@@ -277,20 +409,20 @@ class DentistProfileScreen extends StatelessWidget {
                           child: Row(
                             children: [
                               Container(
-                                padding: const EdgeInsets.all(6),
+                                width: 28,
+                                height: 28,
                                 decoration: BoxDecoration(
-                                  color: _goldPrimary.withOpacity(0.1),
+                                  gradient: ringGradient,
                                   shape: BoxShape.circle,
                                 ),
                                 child: const Icon(
-                                  Icons.star_rounded,
-                                  color: _goldPrimary,
-                                  size: 14,
+                                  Icons.check_rounded,
+                                  color: Colors.white,
+                                  size: 16,
                                 ),
                               ),
-                              const SizedBox(width: 8),
+                              const SizedBox(width: 10),
                               Expanded(
-                                // Ensures text wraps cleanly inside the box
                                 child: Text(
                                   activeServices[index],
                                   style: GoogleFonts.dmSans(

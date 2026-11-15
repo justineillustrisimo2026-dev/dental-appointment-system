@@ -1,20 +1,23 @@
 // ignore_for_file: deprecated_member_use
-
+import '../dentist/dentist_main_screen.dart';
+import '../dentist/dentist_dashboard_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'register_screen.dart';
+import 'forgot_password_screen.dart';
 import '../dashboard/dashboard_screen.dart';
+import 'face_scan_screen.dart'; // <-- IMPORT
 
 class LoginScreen extends StatefulWidget {
   final String? registeredFirstName,
       registeredLastName,
-      registeredUsername,
+      registeredEmail,
       registeredContact;
   const LoginScreen({
     super.key,
     this.registeredFirstName,
     this.registeredLastName,
-    this.registeredUsername,
+    this.registeredEmail,
     this.registeredContact,
   });
   @override
@@ -23,28 +26,43 @@ class LoginScreen extends StatefulWidget {
 
 class _LoginScreenState extends State<LoginScreen>
     with SingleTickerProviderStateMixin {
-  // ── ADDED MIXIN FOR ANIMATION ──
-
-  final user = TextEditingController();
+  final user = TextEditingController(); // email
   final pass = TextEditingController();
   bool isLoading = false, obscure = true;
   bool _userFocused = false, _passFocused = false;
 
-  // ── ANIMATION VARIABLES ──
   late AnimationController _animCtrl;
   late Animation<double> _fadeAnim;
   late Animation<Offset> _slideAnim;
 
   static const Color _cardWhite = Color(0xFFFFFFFF);
-  static const Color _inputCream = Color(0xFFFAF6EE);
-  static const Color _goldDeep = Color(0xFFB88A44);
-  static const Color _goldMid = Color(0xFFD4AF37);
-  static const Color _goldShine = Color(0xFFF0D86C);
-  static const Color _goldPrimary = Color(0xFFB59410);
-  static const Color _textDark = Color(0xFF2C2410);
-  static const Color _textMuted = Color(0xFF8A7A5A);
+  static const Color _inputCream = Color(0xFFF1FAF8);
+  static const Color _goldDeep = Color(0xFF00897B);
+  static const Color _goldMid = Color(0xFF26C6DA);
+  static const Color _goldShine = Color(0xFF9DF2D6);
+  static const Color _goldPrimary = Color(0xFF00A99D);
+  static const Color _textDark = Color(0xFF0F2E2C);
+  static const Color _textMuted = Color(0xFF5E8A86);
 
-  // Exact 4-step gradient matching the Welcome Screen
+  // ── DENTIST ACCOUNTS (demo): email -> [id, name, specialty] ──
+  static const Map<String, List<String>> _dentistAccounts = {
+    'lerahmapula@gmail.com': [
+      'lerah',
+      'Dr. Lerah Mapula',
+      'Lead Orthodontist & Endodontist',
+    ],
+    'justineillustrisimo@gmail.com': [
+      'justine',
+      'Dr. Justine Illustrisimo',
+      'General Dentist',
+    ],
+    'rianajanepepito@gmail.com': [
+      'riana',
+      'Dr. Riana Jane Pepito',
+      'Oral Surgeon',
+    ],
+  };
+
   LinearGradient get goldGradient => const LinearGradient(
     begin: Alignment.topLeft,
     end: Alignment.bottomRight,
@@ -55,23 +73,19 @@ class _LoginScreenState extends State<LoginScreen>
   @override
   void initState() {
     super.initState();
-    if (widget.registeredUsername != null) {
-      user.text = widget.registeredUsername!;
+    if (widget.registeredEmail != null) {
+      user.text = widget.registeredEmail!;
     }
-
-    // ── SMOOTH ENTRANCE ANIMATION SETUP ──
     _animCtrl = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 1200),
     );
-
     _fadeAnim = Tween<double>(begin: 0.0, end: 1.0).animate(
       CurvedAnimation(
         parent: _animCtrl,
         curve: const Interval(0.2, 1.0, curve: Curves.easeOut),
       ),
     );
-
     _slideAnim = Tween<Offset>(begin: const Offset(0, 0.1), end: Offset.zero)
         .animate(
           CurvedAnimation(
@@ -79,16 +93,52 @@ class _LoginScreenState extends State<LoginScreen>
             curve: const Interval(0.2, 1.0, curve: Curves.easeOutCubic),
           ),
         );
-
     _animCtrl.forward();
   }
 
   @override
   void dispose() {
-    _animCtrl.dispose(); // Dispose animation
+    _animCtrl.dispose();
     user.dispose();
     pass.dispose();
     super.dispose();
+  }
+
+  // turns "maria.santos@gmail.com" into "Maria" (used when the patient
+  // did not register in this session, so there is no saved first name)
+  String _nameFromEmail(String email) {
+    final String local = email.split('@').first.split(RegExp(r'[._\-+]')).first;
+    if (local.isEmpty) return 'Patient';
+    return local[0].toUpperCase() + local.substring(1);
+  }
+
+  // ── HANDLE REAL FACE SCAN RESULT ──
+  Future<void> _handleFaceLogin() async {
+    final String? dentistId = await Navigator.push<String>(
+      context,
+      MaterialPageRoute(builder: (_) => const FaceScanScreen()),
+    );
+
+    if (dentistId != null) {
+      String name = '';
+      String spec = '';
+
+      for (final account in _dentistAccounts.values) {
+        if (account[0] == dentistId) {
+          name = account[1];
+          spec = account[2];
+        }
+      }
+
+      DentistClinicDataStore.instance.loginDentist(dentistId, name, spec);
+
+      if (mounted) {
+        Navigator.pushReplacement(
+          context,
+          MaterialPageRoute(builder: (_) => const DentistMainScreen()),
+        );
+      }
+    }
   }
 
   void _handleLogin() async {
@@ -97,18 +147,43 @@ class _LoginScreenState extends State<LoginScreen>
       _showMsg('Please enter your credentials', Colors.redAccent.shade200);
       return;
     }
+    if (!RegExp(r'^[\w.+-]+@[\w-]+(\.[\w-]+)+$').hasMatch(user.text.trim())) {
+      _showMsg('Please enter a valid email address', Colors.redAccent.shade200);
+      return;
+    }
+
     setState(() => isLoading = true);
-    await Future.delayed(const Duration(seconds: 1));
+    await Future.delayed(const Duration(milliseconds: 800));
     if (!mounted) return;
     setState(() => isLoading = false);
+
+    final inputEmail = user.text.trim().toLowerCase();
+
+    // ── DENTIST LOGIN (by email) ──
+    final dentist = _dentistAccounts[inputEmail];
+    if (dentist != null) {
+      DentistClinicDataStore.instance.loginDentist(
+        dentist[0],
+        dentist[1],
+        dentist[2],
+      );
+      Navigator.pushReplacement(
+        context,
+        MaterialPageRoute(builder: (_) => const DentistMainScreen()),
+      );
+      return;
+    }
+
+    // ── PATIENT LOGIN ──
     Navigator.pushReplacement(
       context,
       MaterialPageRoute(
         builder: (_) => DashboardScreen(
-          patientName: widget.registeredUsername ?? user.text,
-          firstName: widget.registeredFirstName ?? 'User',
-          lastName: widget.registeredLastName ?? 'Member',
-          contactNo: widget.registeredContact ?? 'Not provided',
+          patientName: widget.registeredEmail ?? user.text.trim(),
+          firstName:
+              widget.registeredFirstName ?? _nameFromEmail(user.text.trim()),
+          lastName: widget.registeredLastName ?? 'Patient',
+          contactNo: widget.registeredContact ?? '09123456789',
         ),
       ),
     );
@@ -136,11 +211,9 @@ class _LoginScreenState extends State<LoginScreen>
       backgroundColor: Colors.white,
       body: Stack(
         children: [
-          // ── PERFECTED MULTI-LAYERED GRADIENT CURVES ──
           Positioned.fill(
             child: CustomPaint(painter: PerfectGoldPainter(goldGradient)),
           ),
-
           SafeArea(
             child: Center(
               child: SingleChildScrollView(
@@ -154,8 +227,6 @@ class _LoginScreenState extends State<LoginScreen>
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
                         const SizedBox(height: 24),
-
-                        // ── LOGO ──
                         Container(
                           width: 100,
                           height: 100,
@@ -179,10 +250,10 @@ class _LoginScreenState extends State<LoginScreen>
                           child: Image.asset(
                             'assets/clinic_logo.png',
                             fit: BoxFit.contain,
+                            filterQuality: FilterQuality.high,
                           ),
                         ),
                         const SizedBox(height: 16),
-
                         ShaderMask(
                           shaderCallback: (bounds) => const LinearGradient(
                             colors: [_goldDeep, _goldMid, _goldShine, _goldMid],
@@ -210,7 +281,6 @@ class _LoginScreenState extends State<LoginScreen>
                         ),
                         const SizedBox(height: 36),
 
-                        // ── MINIMAL LOGIN CARD ──
                         Container(
                           decoration: BoxDecoration(
                             color: _cardWhite,
@@ -229,22 +299,20 @@ class _LoginScreenState extends State<LoginScreen>
                             ],
                           ),
                           child: Padding(
-                            padding: const EdgeInsets.all(
-                              28,
-                            ), // Simplified padding
+                            padding: const EdgeInsets.all(28),
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                // Clean, minimal fields directly inside the card
-                                _fieldLabel('Username'),
+                                _fieldLabel('Email Address'),
                                 const SizedBox(height: 6),
                                 _buildField(
                                   user,
-                                  Icons.alternate_email_rounded,
-                                  'Enter your username',
+                                  Icons.email_outlined,
+                                  'Enter your email',
                                   false,
                                   _userFocused,
                                   (v) => setState(() => _userFocused = v),
+                                  kType: TextInputType.emailAddress,
                                 ),
                                 const SizedBox(height: 18),
                                 _fieldLabel('Password'),
@@ -257,7 +325,35 @@ class _LoginScreenState extends State<LoginScreen>
                                   _passFocused,
                                   (v) => setState(() => _passFocused = v),
                                 ),
-                                const SizedBox(height: 28),
+                                const SizedBox(height: 12),
+                                Align(
+                                  alignment: Alignment.centerRight,
+                                  child: GestureDetector(
+                                    onTap: () {
+                                      ScaffoldMessenger.of(
+                                        context,
+                                      ).clearSnackBars();
+                                      Navigator.push(
+                                        context,
+                                        MaterialPageRoute(
+                                          builder: (_) => ForgotPasswordScreen(
+                                            initialUsername: user.text,
+                                          ),
+                                        ),
+                                      );
+                                    },
+                                    child: Text(
+                                      'Forgot Password?',
+                                      style: GoogleFonts.dmSans(
+                                        color: _goldPrimary,
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(height: 22),
+
                                 GestureDetector(
                                   onTap: isLoading ? null : _handleLogin,
                                   child: Container(
@@ -317,14 +413,79 @@ class _LoginScreenState extends State<LoginScreen>
                                     ),
                                   ),
                                 ),
+
+                                const SizedBox(height: 20),
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: Divider(
+                                        color: _textMuted.withOpacity(0.3),
+                                      ),
+                                    ),
+                                    Padding(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 10,
+                                      ),
+                                      child: Text(
+                                        'OR',
+                                        style: GoogleFonts.dmSans(
+                                          color: _textMuted,
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
+                                    ),
+                                    Expanded(
+                                      child: Divider(
+                                        color: _textMuted.withOpacity(0.3),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 20),
+
+                                // ── FACE ID BUTTON ──
+                                GestureDetector(
+                                  onTap: _handleFaceLogin,
+                                  child: Container(
+                                    width: double.infinity,
+                                    height: 58,
+                                    decoration: BoxDecoration(
+                                      color: _inputCream,
+                                      borderRadius: BorderRadius.circular(16),
+                                      border: Border.all(
+                                        color: _goldPrimary,
+                                        width: 1.5,
+                                      ),
+                                    ),
+                                    child: Row(
+                                      mainAxisAlignment:
+                                          MainAxisAlignment.center,
+                                      children: [
+                                        const Icon(
+                                          Icons.face_retouching_natural,
+                                          color: _goldPrimary,
+                                          size: 24,
+                                        ),
+                                        const SizedBox(width: 10),
+                                        Text(
+                                          'LOGIN WITH FACE ID',
+                                          style: GoogleFonts.dmSans(
+                                            color: _goldPrimary,
+                                            fontWeight: FontWeight.w800,
+                                            fontSize: 13,
+                                            letterSpacing: 1.5,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
                               ],
                             ),
                           ),
                         ),
-
                         const SizedBox(height: 28),
-
-                        // ── REGISTER FOOTER ──
                         GestureDetector(
                           onTap: () {
                             ScaffoldMessenger.of(context).clearSnackBars();
@@ -356,7 +517,6 @@ class _LoginScreenState extends State<LoginScreen>
                             ),
                           ),
                         ),
-
                         const SizedBox(height: 28),
                       ],
                     ),
@@ -385,8 +545,9 @@ class _LoginScreenState extends State<LoginScreen>
     String label,
     bool isPass,
     bool isFocused,
-    ValueChanged<bool> onFocus,
-  ) {
+    ValueChanged<bool> onFocus, {
+    TextInputType kType = TextInputType.text,
+  }) {
     return Focus(
       onFocusChange: onFocus,
       child: AnimatedContainer(
@@ -411,6 +572,9 @@ class _LoginScreenState extends State<LoginScreen>
         child: TextField(
           controller: ctrl,
           obscureText: isPass ? obscure : false,
+          keyboardType: kType,
+          autocorrect: false,
+          enableSuggestions: !isPass,
           style: GoogleFonts.dmSans(
             color: _textDark,
             fontWeight: FontWeight.w600,
@@ -451,7 +615,6 @@ class _LoginScreenState extends State<LoginScreen>
   }
 }
 
-// ── PERFECTED GOLD PAINTER (Matched from Welcome Screen) ──
 class PerfectGoldPainter extends CustomPainter {
   final LinearGradient gradient;
   PerfectGoldPainter(this.gradient);
@@ -459,13 +622,9 @@ class PerfectGoldPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final Rect fullRect = Offset.zero & size;
-
-    // Solid Front Paint
     final Paint frontPaint = Paint()
       ..shader = gradient.createShader(fullRect)
       ..style = PaintingStyle.fill;
-
-    // Translucent Back Paint for depth
     final Paint backPaint = Paint()
       ..shader = gradient.createShader(fullRect)
       ..style = PaintingStyle.fill
@@ -474,8 +633,6 @@ class PerfectGoldPainter extends CustomPainter {
         BlendMode.modulate,
       );
 
-    // ── TOP RIGHT: LAYERED CURVES ──
-    // 1. Top Back Curve
     final Path topBack = Path()
       ..moveTo(size.width * 0.35, 0)
       ..cubicTo(
@@ -490,7 +647,6 @@ class PerfectGoldPainter extends CustomPainter {
       ..close();
     canvas.drawPath(topBack, backPaint);
 
-    // 2. Top Front Curve (Matches Button)
     final Path topFront = Path()
       ..moveTo(size.width * 0.5, 0)
       ..cubicTo(
@@ -505,8 +661,6 @@ class PerfectGoldPainter extends CustomPainter {
       ..close();
     canvas.drawPath(topFront, frontPaint);
 
-    // ── BOTTOM LEFT: MIRRORED LAYERED CURVES ──
-    // 1. Bottom Back Curve (180-degree reflection of Top Back)
     final Path bottomBack = Path()
       ..moveTo(size.width * 0.65, size.height)
       ..cubicTo(
@@ -521,7 +675,6 @@ class PerfectGoldPainter extends CustomPainter {
       ..close();
     canvas.drawPath(bottomBack, backPaint);
 
-    // 2. Bottom Front Curve (180-degree reflection of Top Front)
     final Path bottomFront = Path()
       ..moveTo(size.width * 0.5, size.height)
       ..cubicTo(
