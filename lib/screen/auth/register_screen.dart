@@ -1,13 +1,9 @@
 // ignore_for_file: deprecated_member_use
 
-import 'dart:io'; // Used for Mobile
-import 'package:flutter/foundation.dart'; // Used for kIsWeb
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
-import 'package:image_picker/image_picker.dart';
-import 'login_screen.dart';
-import 'camera_capture_screen.dart'; // Custom webcam screen (WEB ONLY)
+import 'login_screen.dart'; // also provides PerfectGoldPainter
 
 class RegisterScreen extends StatefulWidget {
   const RegisterScreen({super.key});
@@ -29,20 +25,21 @@ class _RegisterScreenState extends State<RegisterScreen>
   // focus state per field (for the glowing border)
   final Map<String, bool> _focus = {};
 
-  // ── UNIVERSAL IMAGE STATE ──
-  XFile? _idImageFile;
-  final ImagePicker _picker = ImagePicker();
+  // 0 = Personal information, 1 = Account details
+  int _step = 0;
 
   late AnimationController _animCtrl;
   late Animation<double> _fadeAnim;
   late Animation<Offset> _slideAnim;
 
+  // ── SAME PALETTE AS LOGIN ──
   static const Color _cardWhite = Color(0xFFFFFFFF);
-  static const Color _inputCream = Color(0xFFF1FAF8);
+  static const Color _fieldFill = Color(0xFFE9F8F6);
   static const Color _goldDeep = Color(0xFF00897B);
   static const Color _goldMid = Color(0xFF26C6DA);
   static const Color _goldShine = Color(0xFF9DF2D6);
   static const Color _goldPrimary = Color(0xFF00A99D);
+  static const Color _teal = Color(0xFF12A9BE);
   static const Color _textDark = Color(0xFF0F2E2C);
   static const Color _textMuted = Color(0xFF5E8A86);
 
@@ -51,6 +48,7 @@ class _RegisterScreenState extends State<RegisterScreen>
   static const Color _warnOrange = Color(0xFFF59E0B);
   static const Color _badRed = Color(0xFFEF4444);
 
+  // background curves (same as login)
   LinearGradient get goldGradient => const LinearGradient(
     begin: Alignment.topLeft,
     end: Alignment.bottomRight,
@@ -58,11 +56,19 @@ class _RegisterScreenState extends State<RegisterScreen>
     stops: [0.0, 0.35, 0.65, 1.0],
   );
 
-  // clean two-tone gradient for badges, ring and button
-  LinearGradient get accentGradient => const LinearGradient(
+  // filled icon tile gradient (same as login field icons)
+  static const LinearGradient _tileGradient = LinearGradient(
     begin: Alignment.topLeft,
     end: Alignment.bottomRight,
-    colors: [_goldPrimary, _goldMid],
+    colors: [Color(0xFF0E9AA7), Color(0xFF26C6DA)],
+  );
+
+  // main button gradient (same as login LOG IN button)
+  static const LinearGradient _buttonGradient = LinearGradient(
+    begin: Alignment.centerLeft,
+    end: Alignment.centerRight,
+    colors: [Color(0xFF0E8F9A), Color(0xFF26C6DA), _goldShine],
+    stops: [0.0, 0.6, 1.0],
   );
 
   // ── PASSWORD RULES ──
@@ -153,18 +159,31 @@ class _RegisterScreenState extends State<RegisterScreen>
     super.dispose();
   }
 
-  void _register() {
-    if (_firstCtrl.text.isEmpty ||
-        _lastCtrl.text.isEmpty ||
-        _contactCtrl.text.isEmpty ||
-        _emailCtrl.text.isEmpty ||
-        _passCtrl.text.isEmpty ||
-        _confirmCtrl.text.isEmpty) {
+  // ── STEP 1 -> STEP 2 ──
+  void _next() {
+    FocusScope.of(context).unfocus();
+    ScaffoldMessenger.of(context).clearSnackBars();
+    if (_firstCtrl.text.trim().isEmpty ||
+        _lastCtrl.text.trim().isEmpty ||
+        _contactCtrl.text.trim().isEmpty) {
       _showMsg('Please fill all fields', Colors.redAccent.shade200);
       return;
     }
     if (_contactCtrl.text.length != 11) {
       _showMsg('Contact must be 11 digits', Colors.redAccent.shade200);
+      return;
+    }
+    setState(() => _step = 1);
+  }
+
+  void _register() {
+    FocusScope.of(context).unfocus();
+    ScaffoldMessenger.of(context).clearSnackBars();
+
+    if (_emailCtrl.text.trim().isEmpty ||
+        _passCtrl.text.isEmpty ||
+        _confirmCtrl.text.isEmpty) {
+      _showMsg('Please fill all fields', Colors.redAccent.shade200);
       return;
     }
     if (!RegExp(
@@ -184,13 +203,6 @@ class _RegisterScreenState extends State<RegisterScreen>
       _showMsg('Passwords do not match', Colors.redAccent.shade200);
       return;
     }
-    if (_idImageFile == null) {
-      _showMsg(
-        'Please take a photo or upload a valid ID.',
-        Colors.redAccent.shade200,
-      );
-      return;
-    }
 
     setState(() => isLoading = true);
     Future.delayed(const Duration(seconds: 1), () {
@@ -200,10 +212,9 @@ class _RegisterScreenState extends State<RegisterScreen>
         context,
         MaterialPageRoute(
           builder: (_) => LoginScreen(
-            registeredFirstName: _firstCtrl.text,
-            registeredLastName: _lastCtrl.text,
-            // The email is now the login ID. It is passed through the existing
-            // registeredUsername parameter until LoginScreen is updated.
+            registeredFirstName: _firstCtrl.text.trim(),
+            registeredLastName: _lastCtrl.text.trim(),
+            // The email is the login ID.
             registeredEmail: _emailCtrl.text.trim(),
             registeredContact: _contactCtrl.text,
           ),
@@ -229,289 +240,19 @@ class _RegisterScreenState extends State<RegisterScreen>
     );
   }
 
-  // ── PICK IMAGE ──
-  // WEB    + camera  -> custom live webcam screen (CameraCaptureScreen)
-  // MOBILE + camera  -> native camera via image_picker (most reliable)
-  // ANY    + gallery -> image_picker gallery
-  Future<void> _pickImage(ImageSource source) async {
-    try {
-      XFile? file;
-
-      if (source == ImageSource.camera && kIsWeb) {
-        file = await Navigator.push<XFile>(
-          context,
-          MaterialPageRoute(
-            builder: (_) => const CameraCaptureScreen(title: ''),
-          ),
-        );
-      } else {
-        file = await _picker.pickImage(
-          source: source,
-          imageQuality: 80,
-          maxWidth: 1600,
-          preferredCameraDevice: CameraDevice.rear,
-        );
-      }
-
-      if (file != null && mounted) {
-        setState(() => _idImageFile = file);
-      }
-    } on PlatformException catch (e) {
-      final denied = e.code.contains('denied') || e.code.contains('access');
-      _showMsg(
-        denied
-            ? 'Camera permission denied. Please allow camera access in Settings.'
-            : 'Camera error: ${e.message ?? e.code}',
-        Colors.redAccent,
-      );
-    } catch (e) {
-      _showMsg('Could not open camera: $e', Colors.redAccent);
-    }
-  }
-
-  void _showUploadIdSheet() {
-    HapticFeedback.lightImpact();
-    showModalBottomSheet<void>(
-      context: context,
-      backgroundColor: Colors.transparent,
-      builder: (BuildContext ctx) {
-        return Container(
-          padding: const EdgeInsets.all(24),
-          decoration: const BoxDecoration(
-            color: _cardWhite,
-            borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                width: 40,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: _goldMid.withOpacity(0.4),
-                  borderRadius: BorderRadius.circular(10),
-                ),
-              ),
-              const SizedBox(height: 20),
-              Text(
-                'Upload Valid ID',
-                style: GoogleFonts.dmSans(
-                  fontSize: 18,
-                  fontWeight: FontWeight.w800,
-                  color: _textDark,
-                ),
-              ),
-              const SizedBox(height: 20),
-              Row(
-                children: [
-                  Expanded(
-                    child: _buildUploadOption(
-                      Icons.camera_alt_rounded,
-                      'Camera',
-                      () {
-                        Navigator.pop(ctx);
-                        // Small delay so the sheet fully closes before the
-                        // camera opens (avoids context/route glitches).
-                        Future.delayed(
-                          const Duration(milliseconds: 250),
-                          () => _pickImage(ImageSource.camera),
-                        );
-                      },
-                    ),
-                  ),
-                  const SizedBox(width: 16),
-                  Expanded(
-                    child: _buildUploadOption(
-                      Icons.photo_library_rounded,
-                      'Gallery',
-                      () {
-                        Navigator.pop(ctx);
-                        Future.delayed(
-                          const Duration(milliseconds: 250),
-                          () => _pickImage(ImageSource.gallery),
-                        );
-                      },
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 10),
-            ],
-          ),
-        );
-      },
-    );
-  }
-
-  Widget _buildUploadOption(IconData icon, String label, VoidCallback onTap) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 20),
-        decoration: BoxDecoration(
-          color: _inputCream,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: _goldMid.withOpacity(0.3)),
-        ),
-        child: Column(
-          children: [
-            Icon(icon, color: _goldPrimary, size: 32),
-            const SizedBox(height: 8),
-            Text(
-              label,
-              style: GoogleFonts.dmSans(
-                color: _textDark,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  // ── SAFE IMAGE RENDERING (small thumbnail) ──
-  Widget _buildPickedImage({double size = 46}) {
-    if (_idImageFile == null) return const SizedBox();
-
-    final Widget error = SizedBox(
-      width: size,
-      height: size,
-      child: const Icon(Icons.broken_image_rounded, color: Colors.red),
-    );
-
-    if (kIsWeb) {
-      return Image.network(
-        _idImageFile!.path,
-        width: size,
-        height: size,
-        fit: BoxFit.cover,
-        errorBuilder: (context, e, s) => error,
-      );
-    } else {
-      return Image.file(
-        File(_idImageFile!.path),
-        width: size,
-        height: size,
-        fit: BoxFit.cover,
-        errorBuilder: (context, e, s) => error,
-      );
-    }
-  }
-
-  // ── COMPACT ID UPLOAD ROW ──
-  Widget _buildIdUpload() {
-    final bool has = _idImageFile != null;
-    return GestureDetector(
-      onTap: _showUploadIdSheet,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 300),
-        width: double.infinity,
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-        decoration: BoxDecoration(
-          color: has ? _okGreen.withOpacity(0.06) : _inputCream,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(
-            color: has ? _okGreen.withOpacity(0.5) : _goldMid.withOpacity(0.4),
-            width: has ? 1.5 : 1,
-          ),
-        ),
-        child: Row(
-          children: [
-            has
-                ? ClipRRect(
-                    borderRadius: BorderRadius.circular(12),
-                    child: _buildPickedImage(size: 46),
-                  )
-                : Container(
-                    width: 46,
-                    height: 46,
-                    decoration: BoxDecoration(
-                      color: _goldPrimary.withOpacity(0.12),
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                    child: const Icon(
-                      Icons.badge_rounded,
-                      color: _goldPrimary,
-                      size: 22,
-                    ),
-                  ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      if (has) ...[
-                        const Icon(
-                          Icons.check_circle_rounded,
-                          color: _okGreen,
-                          size: 16,
-                        ),
-                        const SizedBox(width: 5),
-                      ],
-                      Flexible(
-                        child: Text(
-                          has ? 'ID uploaded' : 'Upload valid ID',
-                          style: GoogleFonts.dmSans(
-                            color: has ? _okGreen : _goldPrimary,
-                            fontWeight: FontWeight.w800,
-                            fontSize: 13.5,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    has ? 'Tap to change' : 'Driver\'s License, Passport, UMID',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: GoogleFonts.dmSans(color: _textMuted, fontSize: 11),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(width: 8),
-            if (has)
-              GestureDetector(
-                onTap: () => setState(() => _idImageFile = null),
-                child: Container(
-                  width: 32,
-                  height: 32,
-                  decoration: BoxDecoration(
-                    color: _badRed.withOpacity(0.1),
-                    shape: BoxShape.circle,
-                  ),
-                  child: const Icon(
-                    Icons.close_rounded,
-                    color: _badRed,
-                    size: 18,
-                  ),
-                ),
-              )
-            else
-              const Icon(Icons.cloud_upload_rounded, color: _goldMid, size: 22),
-          ],
-        ),
-      ),
-    );
-  }
-
-  // ── STRONG PASSWORD GUIDE (live) ──
+  // ── STRONG PASSWORD GUIDE (compact, live) ──
   Widget _passwordGuide() {
     return AnimatedContainer(
       duration: const Duration(milliseconds: 250),
       width: double.infinity,
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
       decoration: BoxDecoration(
-        color: _inputCream,
-        borderRadius: BorderRadius.circular(16),
+        color: _fieldFill.withOpacity(0.6),
+        borderRadius: BorderRadius.circular(12),
         border: Border.all(
           color: _passValid
               ? _okGreen.withOpacity(0.4)
-              : _goldMid.withOpacity(0.25),
+              : _goldMid.withOpacity(0.28),
         ),
       ),
       child: Column(
@@ -523,18 +264,16 @@ class _RegisterScreenState extends State<RegisterScreen>
                 _passValid
                     ? Icons.verified_user_rounded
                     : Icons.shield_outlined,
-                size: 16,
-                color: _passValid ? _okGreen : _goldPrimary,
+                size: 13,
+                color: _passValid ? _okGreen : _teal,
               ),
-              const SizedBox(width: 6),
+              const SizedBox(width: 5),
               Expanded(
                 child: Text(
-                  _passValid
-                      ? 'Great, your password is strong'
-                      : 'Strong password required',
+                  _passValid ? 'Strong password' : 'Strong password required',
                   style: GoogleFonts.dmSans(
                     color: _textDark,
-                    fontSize: 12,
+                    fontSize: 10.5,
                     fontWeight: FontWeight.w800,
                   ),
                 ),
@@ -543,21 +282,21 @@ class _RegisterScreenState extends State<RegisterScreen>
                 _strengthLabel,
                 style: GoogleFonts.dmSans(
                   color: _strengthColor,
-                  fontSize: 11.5,
+                  fontSize: 10.5,
                   fontWeight: FontWeight.w800,
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 6),
           Row(
             children: List.generate(4, (i) {
               final bool on = i < _strength;
               return Expanded(
                 child: AnimatedContainer(
                   duration: const Duration(milliseconds: 250),
-                  height: 5,
-                  margin: EdgeInsets.only(right: i == 3 ? 0 : 5),
+                  height: 3.5,
+                  margin: EdgeInsets.only(right: i == 3 ? 0 : 4),
                   decoration: BoxDecoration(
                     color: on ? _strengthColor : _goldMid.withOpacity(0.15),
                     borderRadius: BorderRadius.circular(4),
@@ -566,41 +305,41 @@ class _RegisterScreenState extends State<RegisterScreen>
               );
             }),
           ),
-          const SizedBox(height: 12),
-          _rule('At least 8 characters', _hasLen),
-          _rule('One uppercase letter (A–Z)', _hasUpper),
-          _rule('One lowercase letter (a–z)', _hasLower),
-          const SizedBox(height: 4),
-          Text(
-            'Tip: add a number or symbol to make it even stronger.',
-            style: GoogleFonts.dmSans(color: _textMuted, fontSize: 10.5),
+          const SizedBox(height: 6),
+          Wrap(
+            spacing: 10,
+            runSpacing: 3,
+            children: [
+              _rule('8+ characters', _hasLen),
+              _rule('A–Z', _hasUpper),
+              _rule('a–z', _hasLower),
+            ],
           ),
         ],
       ),
     );
   }
 
+  // compact rule chip for the password guide
   Widget _rule(String text, bool ok) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 5),
-      child: Row(
-        children: [
-          Icon(
-            ok ? Icons.check_circle_rounded : Icons.radio_button_unchecked,
-            size: 15,
-            color: ok ? _okGreen : _textMuted.withOpacity(0.6),
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(
+          ok ? Icons.check_circle_rounded : Icons.radio_button_unchecked,
+          size: 12,
+          color: ok ? _okGreen : _textMuted.withOpacity(0.6),
+        ),
+        const SizedBox(width: 3),
+        Text(
+          text,
+          style: GoogleFonts.dmSans(
+            color: ok ? _okGreen : _textMuted,
+            fontSize: 10.5,
+            fontWeight: ok ? FontWeight.w700 : FontWeight.w500,
           ),
-          const SizedBox(width: 8),
-          Text(
-            text,
-            style: GoogleFonts.dmSans(
-              color: ok ? _okGreen : _textMuted,
-              fontSize: 11.5,
-              fontWeight: ok ? FontWeight.w700 : FontWeight.w500,
-            ),
-          ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 
@@ -609,12 +348,12 @@ class _RegisterScreenState extends State<RegisterScreen>
     if (_confirmCtrl.text.isEmpty) return const SizedBox();
     final bool match = _passCtrl.text == _confirmCtrl.text;
     return Padding(
-      padding: const EdgeInsets.only(top: 8, left: 4),
+      padding: const EdgeInsets.only(top: 5, left: 4),
       child: Row(
         children: [
           Icon(
             match ? Icons.check_circle_rounded : Icons.cancel_rounded,
-            size: 15,
+            size: 13,
             color: match ? _okGreen : _badRed,
           ),
           const SizedBox(width: 6),
@@ -622,7 +361,7 @@ class _RegisterScreenState extends State<RegisterScreen>
             match ? 'Passwords match' : 'Passwords do not match',
             style: GoogleFonts.dmSans(
               color: match ? _okGreen : _badRed,
-              fontSize: 11.5,
+              fontSize: 10.5,
               fontWeight: FontWeight.w700,
             ),
           ),
@@ -631,23 +370,23 @@ class _RegisterScreenState extends State<RegisterScreen>
     );
   }
 
-  // ── HEADER: clinic logo, brand name, "Sign up" ──
+  // ── LOGO + BRAND + TITLE (same structure as login) ──
   Widget _buildHeader() {
     return Column(
       children: [
-        // clinic logo (original image)
         Container(
-          width: 90,
-          height: 90,
-          padding: const EdgeInsets.all(18),
+          width: 100,
+          height: 100,
+          padding: const EdgeInsets.all(20),
           decoration: BoxDecoration(
             shape: BoxShape.circle,
             color: _cardWhite,
             border: Border.all(color: _goldMid.withOpacity(0.5), width: 2),
             boxShadow: [
               BoxShadow(
-                color: _goldDeep.withOpacity(0.2),
-                blurRadius: 20,
+                color: _goldDeep.withOpacity(0.22),
+                blurRadius: 28,
+                spreadRadius: 2,
                 offset: const Offset(0, 8),
               ),
             ],
@@ -658,42 +397,55 @@ class _RegisterScreenState extends State<RegisterScreen>
             filterQuality: FilterQuality.high,
           ),
         ),
-        const SizedBox(height: 14),
+        const SizedBox(height: 16),
         ShaderMask(
           shaderCallback: (bounds) => const LinearGradient(
             colors: [_goldDeep, _goldMid, _goldShine, _goldMid],
+            stops: [0.0, 0.35, 0.65, 1.0],
           ).createShader(bounds),
           child: Text(
             'SMILE ART',
             style: GoogleFonts.cinzel(
               color: Colors.white,
-              fontSize: 22,
+              fontSize: 24,
               fontWeight: FontWeight.w900,
-              letterSpacing: 8,
-            ),
-          ),
-        ),
-        const SizedBox(height: 14),
-        ShaderMask(
-          shaderCallback: (bounds) => const LinearGradient(
-            colors: [_goldDeep, _goldPrimary, _goldMid],
-          ).createShader(bounds),
-          child: Text(
-            'Sign up',
-            style: GoogleFonts.dmSans(
-              color: Colors.white,
-              fontSize: 30,
-              fontWeight: FontWeight.w900,
-              letterSpacing: -0.8,
+              letterSpacing: 9,
             ),
           ),
         ),
         const SizedBox(height: 4),
         Text(
-          'Create your patient account',
+          'DENTAL CLINIC',
           style: GoogleFonts.dmSans(
             color: _textMuted,
-            fontSize: 13.5,
+            fontSize: 9.5,
+            fontWeight: FontWeight.w600,
+            letterSpacing: 5,
+          ),
+        ),
+        const SizedBox(height: 22),
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              'Create Account',
+              style: GoogleFonts.dmSans(
+                color: _teal,
+                fontSize: 22,
+                fontWeight: FontWeight.w800,
+                letterSpacing: -0.3,
+              ),
+            ),
+            const SizedBox(width: 8),
+            const Icon(Icons.person_add_alt_1_rounded, color: _teal, size: 20),
+          ],
+        ),
+        const SizedBox(height: 4),
+        Text(
+          'Sign up to start your dental journey',
+          style: GoogleFonts.dmSans(
+            color: _textMuted,
+            fontSize: 13,
             fontWeight: FontWeight.w500,
           ),
         ),
@@ -705,236 +457,90 @@ class _RegisterScreenState extends State<RegisterScreen>
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: Colors.white,
+      resizeToAvoidBottomInset: false,
       body: Stack(
         children: [
           Positioned.fill(
             child: CustomPaint(painter: PerfectGoldPainter(goldGradient)),
           ),
           SafeArea(
-            child: Center(
-              child: SingleChildScrollView(
-                physics: const BouncingScrollPhysics(),
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 22,
-                  vertical: 20,
-                ),
-                child: FadeTransition(
+            child: LayoutBuilder(
+              builder: (context, box) {
+                final double w = (box.maxWidth - 48).clamp(240.0, 440.0);
+
+                final Widget content = FadeTransition(
                   opacity: _fadeAnim,
                   child: SlideTransition(
                     position: _slideAnim,
-                    child: Column(
-                      children: [
-                        _buildHeader(),
-                        const SizedBox(height: 22),
-
-                        Container(
-                          decoration: BoxDecoration(
-                            color: _cardWhite,
-                            borderRadius: BorderRadius.circular(30),
-                            border: Border.all(
-                              color: _goldMid.withOpacity(0.2),
-                              width: 1.5,
-                            ),
-                            boxShadow: [
-                              BoxShadow(
-                                color: _goldDeep.withOpacity(0.12),
-                                blurRadius: 30,
-                                offset: const Offset(0, 15),
-                              ),
-                            ],
+                    child: SizedBox(
+                      width: w,
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const SizedBox(height: 8),
+                          _buildHeader(),
+                          const SizedBox(height: 18),
+                          AnimatedSize(
+                            duration: const Duration(milliseconds: 250),
+                            curve: Curves.easeOut,
+                            alignment: Alignment.topCenter,
+                            child: _buildCard(),
                           ),
-                          child: Padding(
-                            padding: const EdgeInsets.all(24),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                // ── 1. PERSONAL INFO ──
-                                _section(Icons.person_rounded, 'Personal info'),
-                                const SizedBox(height: 14),
-                                Row(
-                                  children: [
-                                    Expanded(
-                                      child: _buildField(
-                                        'first',
-                                        _firstCtrl,
-                                        Icons.badge_rounded,
-                                        'First Name',
-                                      ),
-                                    ),
-                                    const SizedBox(width: 12),
-                                    Expanded(
-                                      child: _buildField(
-                                        'last',
-                                        _lastCtrl,
-                                        Icons.badge_outlined,
-                                        'Last Name',
-                                      ),
-                                    ),
-                                  ],
+                          const SizedBox(height: 16),
+                          GestureDetector(
+                            onTap: () {
+                              ScaffoldMessenger.of(context).clearSnackBars();
+                              Navigator.pushReplacement(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (_) => const LoginScreen(),
                                 ),
-                                const SizedBox(height: 12),
-                                _buildField(
-                                  'contact',
-                                  _contactCtrl,
-                                  Icons.phone_android_rounded,
-                                  'Contact No. (11 digits)',
-                                  kType: TextInputType.phone,
-                                  formatters: [
-                                    FilteringTextInputFormatter.digitsOnly,
-                                    LengthLimitingTextInputFormatter(11),
-                                  ],
+                              );
+                            },
+                            child: RichText(
+                              text: TextSpan(
+                                text: 'Already a patient? ',
+                                style: GoogleFonts.dmSans(
+                                  color: _textMuted,
+                                  fontWeight: FontWeight.w400,
+                                  fontSize: 13,
                                 ),
-
-                                // ── 2. IDENTITY ──
-                                const SizedBox(height: 26),
-                                _section(
-                                  Icons.verified_user_rounded,
-                                  'Identity verification',
-                                ),
-                                const SizedBox(height: 14),
-                                _buildIdUpload(),
-
-                                // ── 3. ACCOUNT ──
-                                const SizedBox(height: 26),
-                                _section(Icons.lock_rounded, 'Account details'),
-                                const SizedBox(height: 14),
-                                _buildField(
-                                  'email',
-                                  _emailCtrl,
-                                  Icons.email_outlined,
-                                  'Email Address',
-                                  kType: TextInputType.emailAddress,
-                                ),
-                                Padding(
-                                  padding: const EdgeInsets.only(
-                                    top: 6,
-                                    left: 4,
-                                  ),
-                                  child: Text(
-                                    'You\'ll use this email to log in.',
+                                children: [
+                                  TextSpan(
+                                    text: 'Login →',
                                     style: GoogleFonts.dmSans(
-                                      color: _textMuted,
-                                      fontSize: 11,
+                                      color: _goldPrimary,
+                                      fontWeight: FontWeight.w800,
+                                      fontSize: 13,
                                     ),
                                   ),
-                                ),
-                                const SizedBox(height: 12),
-                                _buildField(
-                                  'pass',
-                                  _passCtrl,
-                                  Icons.lock_outline_rounded,
-                                  'Password',
-                                  isPass: true,
-                                  obs: obscure,
-                                  onToggle: () =>
-                                      setState(() => obscure = !obscure),
-                                ),
-                                const SizedBox(height: 10),
-                                _passwordGuide(),
-                                const SizedBox(height: 12),
-                                _buildField(
-                                  'confirm',
-                                  _confirmCtrl,
-                                  Icons.lock_reset_rounded,
-                                  'Confirm Password',
-                                  isPass: true,
-                                  obs: obscureConfirm,
-                                  onToggle: () => setState(
-                                    () => obscureConfirm = !obscureConfirm,
-                                  ),
-                                ),
-                                _matchIndicator(),
-
-                                const SizedBox(height: 28),
-
-                                // ── CREATE ACCOUNT BUTTON ──
-                                GestureDetector(
-                                  onTap: isLoading ? null : _register,
-                                  child: Container(
-                                    width: double.infinity,
-                                    height: 56,
-                                    decoration: BoxDecoration(
-                                      borderRadius: BorderRadius.circular(28),
-                                      gradient: accentGradient,
-                                      boxShadow: [
-                                        BoxShadow(
-                                          color: _goldDeep.withOpacity(0.35),
-                                          blurRadius: 18,
-                                          offset: const Offset(0, 8),
-                                        ),
-                                      ],
-                                    ),
-                                    child: Center(
-                                      child: isLoading
-                                          ? const SizedBox(
-                                              width: 22,
-                                              height: 22,
-                                              child: CircularProgressIndicator(
-                                                color: Colors.white,
-                                                strokeWidth: 2.2,
-                                              ),
-                                            )
-                                          : Row(
-                                              mainAxisAlignment:
-                                                  MainAxisAlignment.center,
-                                              children: [
-                                                Text(
-                                                  'CREATE ACCOUNT',
-                                                  style: GoogleFonts.dmSans(
-                                                    color: Colors.white,
-                                                    fontWeight: FontWeight.w800,
-                                                    letterSpacing: 1.5,
-                                                  ),
-                                                ),
-                                                const SizedBox(width: 8),
-                                                const Icon(
-                                                  Icons.arrow_forward_rounded,
-                                                  color: Colors.white,
-                                                  size: 18,
-                                                ),
-                                              ],
-                                            ),
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-
-                        const SizedBox(height: 20),
-
-                        TextButton(
-                          onPressed: () => Navigator.pushReplacement(
-                            context,
-                            MaterialPageRoute(
-                              builder: (_) => const LoginScreen(),
-                            ),
-                          ),
-                          child: RichText(
-                            text: TextSpan(
-                              text: 'Already a patient? ',
-                              style: GoogleFonts.dmSans(
-                                color: _textMuted,
-                                fontSize: 13,
+                                ],
                               ),
-                              children: [
-                                TextSpan(
-                                  text: 'Login →',
-                                  style: GoogleFonts.dmSans(
-                                    color: _goldPrimary,
-                                    fontWeight: FontWeight.w800,
-                                  ),
-                                ),
-                              ],
                             ),
                           ),
-                        ),
-                      ],
+                          const SizedBox(height: 8),
+                        ],
+                      ),
                     ),
                   ),
-                ),
-              ),
+                );
+
+                // Fits the screen without scrolling. When the keyboard opens
+                // the page keeps the same size and becomes scrollable.
+                final double kb = MediaQuery.viewInsetsOf(context).bottom;
+                return SingleChildScrollView(
+                  physics: kb > 0
+                      ? const BouncingScrollPhysics()
+                      : const NeverScrollableScrollPhysics(),
+                  child: SizedBox(
+                    width: box.maxWidth,
+                    height: box.maxHeight,
+                    child: Center(
+                      child: FittedBox(fit: BoxFit.scaleDown, child: content),
+                    ),
+                  ),
+                );
+              },
             ),
           ),
         ],
@@ -942,188 +548,332 @@ class _RegisterScreenState extends State<RegisterScreen>
     );
   }
 
-  // section header: gradient icon badge + title + divider line
-  Widget _section(IconData icon, String label) => Row(
-    children: [
-      Container(
-        width: 32,
-        height: 32,
-        decoration: BoxDecoration(
-          gradient: accentGradient,
-          borderRadius: BorderRadius.circular(11),
-          boxShadow: [
-            BoxShadow(
-              color: _goldPrimary.withOpacity(0.3),
-              blurRadius: 8,
-              offset: const Offset(0, 3),
+  // two small bars: which of the 2 sections you are on
+  Widget _stepBar() {
+    Widget seg(int i, String label, IconData icon) {
+      final bool on = _step >= i;
+      return Expanded(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            AnimatedContainer(
+              duration: const Duration(milliseconds: 250),
+              height: 4,
+              decoration: BoxDecoration(
+                color: on ? _teal : _goldMid.withOpacity(0.2),
+                borderRadius: BorderRadius.circular(4),
+              ),
+            ),
+            const SizedBox(height: 6),
+            Row(
+              children: [
+                Icon(icon, size: 14, color: on ? _teal : _textMuted),
+                const SizedBox(width: 5),
+                Flexible(
+                  child: Text(
+                    label,
+                    overflow: TextOverflow.ellipsis,
+                    style: GoogleFonts.dmSans(
+                      color: on ? _textDark : _textMuted,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ),
+              ],
             ),
           ],
         ),
-        child: Icon(icon, color: Colors.white, size: 17),
+      );
+    }
+
+    return Row(
+      children: [
+        seg(0, '1. Personal info', Icons.person_rounded),
+        const SizedBox(width: 10),
+        seg(1, '2. Account details', Icons.lock_rounded),
+      ],
+    );
+  }
+
+  // ── FORM CARD: 2 sections (Personal info -> Account details) ──
+  Widget _buildCard() {
+    return Container(
+      decoration: BoxDecoration(
+        color: _cardWhite,
+        borderRadius: BorderRadius.circular(30),
+        border: Border.all(color: _goldMid.withOpacity(0.20), width: 1.2),
+        boxShadow: [
+          BoxShadow(
+            color: _teal.withOpacity(0.14),
+            blurRadius: 40,
+            offset: const Offset(0, 16),
+            spreadRadius: -4,
+          ),
+        ],
       ),
-      const SizedBox(width: 10),
-      Text(
-        label,
-        style: GoogleFonts.dmSans(
-          color: _textDark,
-          fontSize: 14.5,
-          fontWeight: FontWeight.w900,
-          letterSpacing: -0.2,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(20, 18, 20, 20),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _stepBar(),
+            const SizedBox(height: 14),
+            if (_step == 0) ..._personalSection() else ..._accountSection(),
+          ],
         ),
       ),
-      const SizedBox(width: 12),
-      Expanded(child: Container(height: 1, color: _goldMid.withOpacity(0.2))),
-    ],
+    );
+  }
+
+  List<Widget> _personalSection() => [
+    _buildField(
+      'first',
+      'First Name',
+      _firstCtrl,
+      Icons.badge_rounded,
+      'Enter your first name',
+      caps: TextCapitalization.words,
+    ),
+    const SizedBox(height: 12),
+    _buildField(
+      'last',
+      'Last Name',
+      _lastCtrl,
+      Icons.badge_outlined,
+      'Enter your last name',
+      caps: TextCapitalization.words,
+    ),
+    const SizedBox(height: 12),
+    _buildField(
+      'contact',
+      'Contact Number',
+      _contactCtrl,
+      Icons.phone_android_rounded,
+      '11-digit mobile number',
+      kType: TextInputType.phone,
+      action: TextInputAction.done,
+      formatters: [
+        FilteringTextInputFormatter.digitsOnly,
+        LengthLimitingTextInputFormatter(11),
+      ],
+    ),
+    const SizedBox(height: 18),
+    _mainButton('NEXT', _next),
+  ];
+
+  List<Widget> _accountSection() => [
+    _buildField(
+      'email',
+      'Email Address',
+      _emailCtrl,
+      Icons.email_rounded,
+      'Enter your email (your login)',
+      kType: TextInputType.emailAddress,
+    ),
+    const SizedBox(height: 12),
+    _buildField(
+      'pass',
+      'Password',
+      _passCtrl,
+      Icons.lock_rounded,
+      'Create a password',
+      isPass: true,
+      obs: obscure,
+      onToggle: () => setState(() => obscure = !obscure),
+    ),
+    const SizedBox(height: 6),
+    _passwordGuide(),
+    const SizedBox(height: 12),
+    _buildField(
+      'confirm',
+      'Confirm Password',
+      _confirmCtrl,
+      Icons.lock_reset_rounded,
+      'Re-enter your password',
+      isPass: true,
+      obs: obscureConfirm,
+      onToggle: () => setState(() => obscureConfirm = !obscureConfirm),
+      action: TextInputAction.done,
+    ),
+    _matchIndicator(),
+    const SizedBox(height: 16),
+    Row(
+      children: [
+        GestureDetector(
+          onTap: () {
+            FocusScope.of(context).unfocus();
+            setState(() => _step = 0);
+          },
+          child: Container(
+            width: 50,
+            height: 50,
+            decoration: BoxDecoration(
+              color: _fieldFill,
+              shape: BoxShape.circle,
+              border: Border.all(color: _teal.withOpacity(0.7), width: 1.5),
+            ),
+            child: const Icon(Icons.arrow_back_rounded, color: _teal, size: 22),
+          ),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: _mainButton('CREATE ACCOUNT', _register, loading: true),
+        ),
+      ],
+    ),
+  ];
+
+  // main gradient button (same look as LOG IN, smaller)
+  Widget _mainButton(String label, VoidCallback onTap, {bool loading = false}) {
+    return GestureDetector(
+      onTap: (loading && isLoading) ? null : onTap,
+      child: Container(
+        width: double.infinity,
+        height: 50,
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(25),
+          gradient: _buttonGradient,
+          boxShadow: [
+            BoxShadow(
+              color: _teal.withOpacity(0.38),
+              blurRadius: 20,
+              offset: const Offset(0, 9),
+            ),
+          ],
+        ),
+        child: Center(
+          child: (loading && isLoading)
+              ? const SizedBox(
+                  width: 22,
+                  height: 22,
+                  child: CircularProgressIndicator(
+                    color: Colors.white,
+                    strokeWidth: 2.5,
+                  ),
+                )
+              : Text(
+                  label,
+                  style: GoogleFonts.dmSans(
+                    color: Colors.white,
+                    fontWeight: FontWeight.w700,
+                    fontSize: 12.5,
+                    letterSpacing: 2.5,
+                  ),
+                ),
+        ),
+      ),
+    );
+  }
+
+  Widget _fieldLabel(String label) => Text(
+    label,
+    style: GoogleFonts.dmSans(
+      color: _textDark,
+      fontSize: 12.5,
+      fontWeight: FontWeight.w800,
+    ),
   );
 
+  // label above + compact login-style field
   Widget _buildField(
     String key,
+    String label,
     TextEditingController ctrl,
     IconData icon,
-    String label, {
+    String hint, {
     bool isPass = false,
     TextInputType kType = TextInputType.text,
     List<TextInputFormatter>? formatters,
     bool obs = true,
     VoidCallback? onToggle,
+    TextInputAction action = TextInputAction.next,
+    TextCapitalization caps = TextCapitalization.none,
   }) {
     final bool isFocused = _focus[key] ?? false;
-    return Focus(
-      onFocusChange: (v) => setState(() => _focus[key] = v),
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 200),
-        decoration: BoxDecoration(
-          color: _inputCream,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(
-            color: isFocused ? _goldMid : _goldMid.withOpacity(0.15),
-            width: isFocused ? 1.5 : 1,
-          ),
-          boxShadow: isFocused
-              ? [
-                  BoxShadow(
-                    color: _goldMid.withOpacity(0.18),
-                    blurRadius: 10,
-                    spreadRadius: -2,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _fieldLabel(label),
+        const SizedBox(height: 6),
+        Focus(
+          onFocusChange: (v) => setState(() => _focus[key] = v),
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 200),
+            padding: const EdgeInsets.fromLTRB(8, 5, 4, 5),
+            decoration: BoxDecoration(
+              color: _fieldFill,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(
+                color: isFocused ? _goldMid : _goldMid.withOpacity(0.28),
+                width: isFocused ? 1.5 : 1,
+              ),
+              boxShadow: isFocused
+                  ? [
+                      BoxShadow(
+                        color: _goldMid.withOpacity(0.18),
+                        blurRadius: 14,
+                        spreadRadius: -2,
+                      ),
+                    ]
+                  : [],
+            ),
+            child: Row(
+              children: [
+                SizedBox(
+                  width: 32,
+                  height: 32,
+                  child: Icon(icon, color: _teal, size: 20),
+                ),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: TextField(
+                    controller: ctrl,
+                    obscureText: isPass ? obs : false,
+                    keyboardType: kType,
+                    inputFormatters: formatters,
+                    textInputAction: action,
+                    textCapitalization: caps,
+                    autocorrect: false,
+                    enableSuggestions: !isPass,
+                    style: GoogleFonts.dmSans(
+                      color: _textDark,
+                      fontWeight: FontWeight.w600,
+                      fontSize: 13.5,
+                    ),
+                    decoration: InputDecoration(
+                      hintText: hint,
+                      hintStyle: GoogleFonts.dmSans(
+                        color: _textMuted.withOpacity(0.65),
+                        fontSize: 13,
+                      ),
+                      border: InputBorder.none,
+                      isDense: true,
+                      contentPadding: const EdgeInsets.symmetric(vertical: 10),
+                    ),
                   ),
-                ]
-              : [],
-        ),
-        child: TextField(
-          controller: ctrl,
-          obscureText: isPass ? obs : false,
-          keyboardType: kType,
-          inputFormatters: formatters,
-          style: GoogleFonts.dmSans(
-            color: _textDark,
-            fontWeight: FontWeight.w600,
-            fontSize: 14,
-          ),
-          decoration: InputDecoration(
-            prefixIcon: Icon(
-              icon,
-              color: isFocused ? _goldMid : _textMuted,
-              size: 18,
-            ),
-            hintText: label,
-            hintStyle: TextStyle(
-              color: _textMuted.withOpacity(0.5),
-              fontSize: 13,
-            ),
-            border: InputBorder.none,
-            contentPadding: const EdgeInsets.symmetric(vertical: 16),
-            suffixIcon: isPass
-                ? IconButton(
+                ),
+                if (isPass)
+                  IconButton(
                     icon: Icon(
-                      obs ? Icons.visibility_off : Icons.visibility,
+                      obs
+                          ? Icons.visibility_off_outlined
+                          : Icons.visibility_outlined,
                       color: _textMuted,
                       size: 18,
                     ),
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints(
+                      minWidth: 36,
+                      minHeight: 36,
+                    ),
                     onPressed: onToggle,
-                  )
-                : null,
+                  ),
+              ],
+            ),
           ),
         ),
-      ),
+      ],
     );
   }
-}
-
-class PerfectGoldPainter extends CustomPainter {
-  final LinearGradient gradient;
-  PerfectGoldPainter(this.gradient);
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final Rect fullRect = Offset.zero & size;
-    final Paint frontPaint = Paint()
-      ..shader = gradient.createShader(fullRect)
-      ..style = PaintingStyle.fill;
-    final Paint backPaint = Paint()
-      ..shader = gradient.createShader(fullRect)
-      ..style = PaintingStyle.fill
-      ..colorFilter = ColorFilter.mode(
-        Colors.white.withOpacity(0.6),
-        BlendMode.modulate,
-      );
-
-    final Path topBack = Path()
-      ..moveTo(size.width * 0.35, 0)
-      ..cubicTo(
-        size.width * 0.5,
-        size.height * 0.22,
-        size.width * 0.85,
-        size.height * 0.05,
-        size.width,
-        size.height * 0.2,
-      )
-      ..lineTo(size.width, 0)
-      ..close();
-    canvas.drawPath(topBack, backPaint);
-
-    final Path topFront = Path()
-      ..moveTo(size.width * 0.5, 0)
-      ..cubicTo(
-        size.width * 0.65,
-        size.height * 0.15,
-        size.width * 0.9,
-        0,
-        size.width,
-        size.height * 0.1,
-      )
-      ..lineTo(size.width, 0)
-      ..close();
-    canvas.drawPath(topFront, frontPaint);
-
-    final Path bottomBack = Path()
-      ..moveTo(size.width * 0.65, size.height)
-      ..cubicTo(
-        size.width * 0.5,
-        size.height * 0.78,
-        size.width * 0.15,
-        size.height * 0.95,
-        0,
-        size.height * 0.8,
-      )
-      ..lineTo(0, size.height)
-      ..close();
-    canvas.drawPath(bottomBack, backPaint);
-
-    final Path bottomFront = Path()
-      ..moveTo(size.width * 0.5, size.height)
-      ..cubicTo(
-        size.width * 0.35,
-        size.height * 0.85,
-        size.width * 0.1,
-        size.height,
-        0,
-        size.height * 0.9,
-      )
-      ..lineTo(0, size.height)
-      ..close();
-    canvas.drawPath(bottomFront, frontPaint);
-  }
-
-  @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }

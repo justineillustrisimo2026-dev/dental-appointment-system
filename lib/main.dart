@@ -1,6 +1,7 @@
 import 'dart:io'; // 👈 Required for HttpOverrides
 import 'package:flutter/material.dart';
 import 'package:dentalclinicsystem/screen/auth/get_started_screen.dart';
+import 'package:dentalclinicsystem/responsive.dart';
 
 // ── HTTPS Certificate Override for Local Development ──
 class DevHttpOverrides extends HttpOverrides {
@@ -31,6 +32,7 @@ class MyApp extends StatelessWidget {
         primaryColor: const Color(0xFF0A1A2F),
         scaffoldBackgroundColor: const Color(0xFF0A1A2F),
       ),
+      builder: appResponsiveBuilder, // 👈 responsive: font clamp + max width
       home: const GetStartedScreen(),
       debugShowCheckedModeBanner: false,
     );

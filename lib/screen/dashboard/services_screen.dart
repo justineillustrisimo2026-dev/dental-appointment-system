@@ -1,17 +1,17 @@
 // ignore_for_file: deprecated_member_use, strict_top_level_inference, use_super_parameters
 
-import 'dart:async';
 import 'dart:math';
 import 'package:dentalclinicsystem/screen/dashboard/appointment_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
+import 'package:flutter/foundation.dart';
+import 'package:dentalclinicsystem/screen/dashboard/appointment_alarm.dart';
+import 'notification_service.dart';
 
 import 'app_theme.dart';
 import 'down_payment.dart';
 import 'ui_helpers.dart';
-// ── ADDED IMPORT ──
-import '../screen/dashboard/appointment_service.dart';
 
 // ══════════════════════════════════════════════════════════════════════════
 // DATA MODELS
@@ -48,240 +48,8 @@ class DentistInfo {
   );
 }
 
-// ══════════════════════════════════════════════════════════════════════════
-// GLOBAL ALARM SCHEDULER
-// ══════════════════════════════════════════════════════════════════════════
-class AppointmentAlarmCenter {
-  static final Map<String, Timer> _timers = <String, Timer>{};
-  static Timer? _loop;
-
-  static void cancelAll() {
-    for (final Timer t in _timers.values) {
-      t.cancel();
-    }
-    _timers.clear();
-    _loop?.cancel();
-  }
-
-  static void scheduleAlarm({
-    required BuildContext context,
-    required String appointmentKey,
-    required String serviceName,
-    required String dentistName,
-    required DateTime appointmentDateTime,
-    required String displayTime,
-    required int leadMinutes,
-    required bool isDarkMode,
-    bool triggerImmediateDemo = false,
-  }) {
-    _timers[appointmentKey]?.cancel();
-    final DateTime now = DateTime.now();
-    Duration delay = triggerImmediateDemo
-        ? const Duration(seconds: 5)
-        : appointmentDateTime
-              .subtract(Duration(minutes: leadMinutes))
-              .difference(now);
-
-    if (!triggerImmediateDemo && delay.isNegative) {
-      if (!appointmentDateTime.isAfter(now)) return;
-      delay = const Duration(seconds: 5);
-    }
-
-    _timers[appointmentKey] = Timer(delay, () {
-      if (!context.mounted) return;
-      _ring(
-        context,
-        appointmentKey,
-        serviceName,
-        dentistName,
-        appointmentDateTime,
-        displayTime,
-        isDarkMode,
-      );
-    });
-  }
-
-  static void _ring(
-    BuildContext context,
-    String key,
-    String service,
-    String dentist,
-    DateTime dt,
-    String displayTime,
-    bool dk,
-  ) {
-    void buzz() {
-      HapticFeedback.heavyImpact();
-      SystemSound.play(SystemSoundType.alert);
-    }
-
-    _loop?.cancel();
-    buzz();
-    _loop = Timer.periodic(const Duration(milliseconds: 900), (_) => buzz());
-
-    final Color ink = AppTheme.txt(dk),
-        muted = AppTheme.txtMuted(dk),
-        bdr = AppTheme.bdr(dk);
-    final Color inner = AppTheme.innerSurface(dk);
-
-    showDialog<void>(
-      context: context,
-      barrierDismissible: false,
-      builder: (BuildContext dc) => Dialog(
-        backgroundColor: Colors.transparent,
-        insetPadding: const EdgeInsets.symmetric(horizontal: 24),
-        child: Container(
-          padding: const EdgeInsets.all(24),
-          decoration: boxDec(
-            c: AppTheme.cardBg(dk),
-            r: 28,
-            b: kGold,
-            bw: 2,
-            s: <BoxShadow>[
-              BoxShadow(
-                color: kGold.withOpacity(0.35),
-                blurRadius: 30,
-                offset: const Offset(0, 12),
-              ),
-            ],
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: <Widget>[
-              Container(
-                width: 76,
-                height: 76,
-                decoration: boxDec(
-                  g: AppTheme.goldGradient,
-                  shape: BoxShape.circle,
-                  s: <BoxShadow>[
-                    BoxShadow(
-                      color: kGold.withOpacity(0.4),
-                      blurRadius: 18,
-                      offset: const Offset(0, 6),
-                    ),
-                  ],
-                ),
-                child: const Icon(
-                  Icons.alarm_on_rounded,
-                  color: Colors.white,
-                  size: 40,
-                ),
-              ),
-              const SizedBox(height: 18),
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 4,
-                ),
-                decoration: boxDec(c: kGold.withOpacity(0.12), r: 20),
-                child: Text(
-                  "UPCOMING APPOINTMENT ALARM",
-                  style: tStyle(10.5, 9, c: kGold, ls: 1.1),
-                ),
-              ),
-              const SizedBox(height: 10),
-              Text(
-                service,
-                textAlign: TextAlign.center,
-                style: tStyle(21, 9, c: ink),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                dentist,
-                textAlign: TextAlign.center,
-                style: tStyle(14, 7, c: muted),
-              ),
-              const SizedBox(height: 16),
-              Container(
-                padding: const EdgeInsets.all(14),
-                decoration: boxDec(c: inner, b: bdr),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: <Widget>[
-                    const Icon(
-                      Icons.event_available_rounded,
-                      color: kGold,
-                      size: 18,
-                    ),
-                    const SizedBox(width: 8),
-                    Flexible(
-                      child: Text(
-                        "${DateFormat('EEE, MMM d, yyyy').format(dt)} • $displayTime",
-                        style: tStyle(13, 8, c: ink),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 10),
-              Text(
-                "Please arrive 10 minutes early for your dental procedure.",
-                textAlign: TextAlign.center,
-                style: tStyle(12, 5, c: muted),
-              ),
-              const SizedBox(height: 22),
-              Row(
-                children: <Widget>[
-                  Expanded(
-                    child: goldBtn(
-                      "Snooze",
-                      () {
-                        _loop?.cancel();
-                        Navigator.pop(dc);
-                        scheduleAlarm(
-                          context: context,
-                          appointmentKey: key,
-                          serviceName: service,
-                          dentistName: dentist,
-                          appointmentDateTime: dt,
-                          displayTime: displayTime,
-                          leadMinutes: 0,
-                          isDarkMode: dk,
-                          triggerImmediateDemo: true,
-                        );
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            content: Text(
-                              "Alarm snoozed for 5 seconds.",
-                              style: tStyle(14, 7),
-                            ),
-                            backgroundColor: kGold,
-                            behavior: SnackBarBehavior.floating,
-                          ),
-                        );
-                      },
-                      filled: false,
-                      fill: inner,
-                      fg: ink,
-                      border: bdr,
-                      h: 48,
-                      r: 14,
-                      fs: 13.5,
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: goldBtn(
-                      "I'm Ready",
-                      () {
-                        _loop?.cancel();
-                        Navigator.pop(dc);
-                      },
-                      h: 48,
-                      r: 14,
-                      fs: 13.5,
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
+// NOTE: the appointment alarm now lives in appointment_alarm.dart
+// (real system notification + in-app ringing dialog).
 
 // ══════════════════════════════════════════════════════════════════════════
 // MAIN SCREEN
@@ -332,7 +100,7 @@ class ServicesScreenState extends State<ServicesScreen>
   String _searchQuery = '';
   bool _isAlarmEnabled = true;
   int _selectedAlarmLeadMinutes = 60;
-  bool _runDemoAlarmOnSubmit = true;
+  DateTime? _alarmRingAt; // when the real alarm will ring (after booking)
   PayMethod _method = kPayMethods.first;
   Map<String, dynamic>? _receipt;
 
@@ -368,7 +136,12 @@ class ServicesScreenState extends State<ServicesScreen>
   Color get ink => AppTheme.txt(dk);
   Color get inkMuted => AppTheme.txtMuted(dk);
   Color get bdr => AppTheme.bdr(dk);
-  LinearGradient get goldGradient => AppTheme.goldGradient;
+  LinearGradient get goldGradient => const LinearGradient(
+    begin: Alignment.centerLeft,
+    end: Alignment.centerRight,
+    colors: <Color>[Color(0xFF0E8F9A), Color(0xFF26C6DA), Color(0xFF9DF2D6)],
+    stops: <double>[0.0, 0.6, 1.0],
+  );
   List<BoxShadow> get profileShadow => AppTheme.profileShadow(dk);
 
   final List<ClinicService> _allServices = const <ClinicService>[
@@ -585,12 +358,12 @@ class ServicesScreenState extends State<ServicesScreen>
     sm.showSnackBar(
       SnackBar(
         content: icon == null
-            ? Text(msg, style: tStyle(14, 7))
+            ? Text(msg, style: tStyle(12.5, 7))
             : Row(
                 children: <Widget>[
                   Icon(icon, color: Colors.white, size: 18),
                   const SizedBox(width: 10),
-                  Expanded(child: Text(msg, style: tStyle(12.5, 7))),
+                  Expanded(child: Text(msg, style: tStyle(11.5, 7))),
                 ],
               ),
         backgroundColor: err ? Colors.redAccent.shade200 : kGold,
@@ -693,6 +466,7 @@ class ServicesScreenState extends State<ServicesScreen>
       _calendarMonthOffset = 0;
       _searchQuery = '';
       _receipt = null;
+      _alarmRingAt = null;
     });
     if (_pageController.hasClients) _pageController.jumpToPage(0);
     _fadeCtrl.forward(from: 0);
@@ -769,6 +543,7 @@ class ServicesScreenState extends State<ServicesScreen>
       _calendarMonthOffset = 0;
       _searchQuery = '';
       _receipt = null;
+      _alarmRingAt = null;
       _ageCtrl.clear();
     });
     if (_pageController.hasClients) _pageController.jumpToPage(0);
@@ -804,8 +579,21 @@ class ServicesScreenState extends State<ServicesScreen>
             method: _method,
             amount: svc.downPayment,
             service: svc.name,
+            serviceId: svc.id,
             payer: _fullNameCtrl.text.trim(),
+            contact: _contactCtrl.text.trim(),
             dk: dk,
+            usedRefs: widget.appointments
+                .map(
+                  (Map<String, dynamic> a) => (a['paymentRef'] ?? '')
+                      .toString()
+                      .replaceAll(RegExp(r'\D'), ''),
+                )
+                .where((String r) => r.isNotEmpty)
+                .toSet(),
+            slotStillFree: () =>
+                !_isTimeSlotBooked(date, time) &&
+                !_isDentistBookedAtSelectedSlot(doc),
           ),
         );
     if (pay == null || !mounted) return;
@@ -825,6 +613,7 @@ class ServicesScreenState extends State<ServicesScreen>
       'duration': svc.duration,
       'specialty': doc.specialty,
       'patientName': _fullNameCtrl.text.trim(),
+      'patientAccount': widget.patientName, // notifications go to this account
       'patientAge': _ageCtrl.text.trim(),
       'patientContact': _contactCtrl.text.trim(),
       'alarmEnabled': _isAlarmEnabled,
@@ -834,18 +623,25 @@ class ServicesScreenState extends State<ServicesScreen>
       'balance': svc.amount - svc.downPayment,
       'paymentMethod': pay['method'],
       'paymentRef': pay['ref'],
-      'paymentStatus': pay['status'],
+      'paymentStatus': pay['status'], // 'verifying' until staff confirm
+      'bookingCode': pay['code'],
+      'paymentProof': pay['proof'],
       'paidAt': pay['paidAt'],
+      'paymentId': pay['paymentId'], // needed for the automatic refund
+      'checkoutId': pay['checkoutId'],
     };
 
     // 1. Send to parent (existing logic)
     widget.onBookAppointment(bookingData);
 
-    // 2. Send to our shared AppointmentService (NEW!)
+    // 2. Send to our shared AppointmentService
     AppointmentService.instance.addAppointment(bookingData);
 
+    // 3. REAL alarm: scheduled with the phone's system, so it rings even when
+    //    the app is closed. Returns the time it will ring.
+    DateTime? ringAt;
     if (_isAlarmEnabled) {
-      AppointmentAlarmCenter.scheduleAlarm(
+      ringAt = await AppointmentAlarmCenter.scheduleAlarm(
         context: context,
         appointmentKey: "${_normalizeDateKey(date)}_$storageTime",
         serviceName: svc.name,
@@ -854,10 +650,19 @@ class ServicesScreenState extends State<ServicesScreen>
         displayTime: time,
         leadMinutes: _selectedAlarmLeadMinutes,
         isDarkMode: dk,
-        triggerImmediateDemo: _runDemoAlarmOnSubmit,
       );
     }
-    setState(() => _receipt = pay);
+    if (!mounted) return;
+    setState(() {
+      _receipt = pay;
+      _alarmRingAt = ringAt;
+    });
+    if (ringAt != null) {
+      _snack(
+        "Alarm set for ${DateFormat('EEE, MMM d • h:mm a').format(ringAt)}",
+        icon: Icons.alarm_on_rounded,
+      );
+    }
     _nextStep();
   }
 
@@ -878,7 +683,7 @@ class ServicesScreenState extends State<ServicesScreen>
     backgroundColor: bg,
     body: Column(
       children: <Widget>[
-        _buildHeader(),
+        SizedBox(height: MediaQuery.of(context).padding.top + 12),
         Expanded(
           child: FadeTransition(
             opacity: _fadeAnim,
@@ -901,150 +706,6 @@ class ServicesScreenState extends State<ServicesScreen>
     ),
   );
 
-  // ── HEADER (title + progress stepper + "your choices so far") ───────────
-  Widget _buildHeader() => Container(
-    decoration: BoxDecoration(
-      color: cardBg,
-      boxShadow: profileShadow,
-      borderRadius: const BorderRadius.vertical(bottom: Radius.circular(26)),
-    ),
-    padding: EdgeInsets.only(
-      top: MediaQuery.of(context).padding.top + 12,
-      left: 20,
-      right: 20,
-      bottom: 14,
-    ),
-    child: Column(
-      mainAxisSize: MainAxisSize.min,
-      children: <Widget>[
-        Row(
-          children: <Widget>[
-            if (_currentStep > 0 && _currentStep < 5)
-              GestureDetector(
-                onTap: _prevStep,
-                child: Container(
-                  width: 40,
-                  height: 40,
-                  decoration: boxDec(c: innerSurface, r: 12, b: bdr),
-                  child: Icon(
-                    Icons.arrow_back_ios_new_rounded,
-                    size: 18,
-                    color: ink,
-                  ),
-                ),
-              )
-            else
-              const SizedBox(width: 40),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: <Widget>[
-                  Text(_titles[_currentStep], style: tStyle(19, 9, c: ink)),
-                  const SizedBox(height: 2),
-                  Text(
-                    "Step ${_currentStep + 1} of 6  •  ${_steps[_currentStep]}",
-                    style: tStyle(12, 6, c: inkMuted),
-                  ),
-                ],
-              ),
-            ),
-            Container(
-              width: 36,
-              height: 36,
-              decoration: boxDec(g: goldGradient, r: 11),
-              child: const Icon(
-                Icons.medical_services_rounded,
-                color: Colors.white,
-                size: 19,
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 16),
-        _buildStepIndicator(),
-        _buildSelectionStrip(),
-      ],
-    ),
-  );
-
-  Widget _buildStepIndicator() => Row(
-    children: List<Widget>.generate(6, (int i) {
-      final bool done = _currentStep > i;
-      final bool cur = _currentStep == i;
-      final bool lit = done || cur;
-      return Expanded(
-        child: Column(
-          children: <Widget>[
-            Row(
-              children: <Widget>[
-                Expanded(
-                  child: Container(
-                    height: 2.5,
-                    color: i == 0
-                        ? Colors.transparent
-                        : (_currentStep >= i ? kGold : bdr),
-                  ),
-                ),
-                AnimatedContainer(
-                  duration: const Duration(milliseconds: 300),
-                  width: cur ? 30 : 26,
-                  height: cur ? 30 : 26,
-                  decoration: boxDec(
-                    g: lit ? goldGradient : null,
-                    c: lit ? null : innerSurface,
-                    shape: BoxShape.circle,
-                    b: lit ? null : bdr,
-                    s: cur
-                        ? <BoxShadow>[
-                            BoxShadow(
-                              color: kGold.withOpacity(0.4),
-                              blurRadius: 10,
-                              offset: const Offset(0, 3),
-                            ),
-                          ]
-                        : <BoxShadow>[],
-                  ),
-                  child: Center(
-                    child: done
-                        ? const Icon(
-                            Icons.check_rounded,
-                            color: Colors.white,
-                            size: 15,
-                          )
-                        : Text(
-                            "${i + 1}",
-                            style: tStyle(
-                              12,
-                              9,
-                              c: cur ? Colors.white : inkMuted,
-                            ),
-                          ),
-                  ),
-                ),
-                Expanded(
-                  child: Container(
-                    height: 2.5,
-                    color: i == 5
-                        ? Colors.transparent
-                        : (_currentStep > i ? kGold : bdr),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 5),
-            Text(
-              _stepShort[i],
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: tStyle(10, cur ? 8 : 6, c: lit ? kGold : inkMuted),
-            ),
-          ],
-        ),
-      );
-    }),
-  );
-
   Widget _miniChip(IconData icon, String text) => Container(
     padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
     decoration: boxDec(c: innerSurface, r: 20, b: kGold.withOpacity(0.3)),
@@ -1059,7 +720,7 @@ class ServicesScreenState extends State<ServicesScreen>
             text,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: tStyle(11.5, 7, c: ink),
+            style: tStyle(10.5, 7, c: ink),
           ),
         ),
       ],
@@ -1131,14 +792,33 @@ class ServicesScreenState extends State<ServicesScreen>
     }
   }
 
+  // ── BACK BUTTON (sits beside the NEXT / PAY button) ─────────────────────
+  Widget _backBtn() => GestureDetector(
+    onTap: _prevStep,
+    child: Container(
+      width: 50,
+      height: 50,
+      decoration: BoxDecoration(
+        color: innerSurface,
+        borderRadius: BorderRadius.circular(25),
+        border: Border.all(color: const Color(0xFF12A9BE).withOpacity(0.35)),
+      ),
+      child: const Icon(
+        Icons.arrow_back_ios_new_rounded,
+        color: Color(0xFF12A9BE),
+        size: 18,
+      ),
+    ),
+  );
+
   Widget _buildBottomBar() {
     final bool ok = _canGoNext;
     return Container(
       padding: EdgeInsets.fromLTRB(
         20,
-        12,
+        10,
         20,
-        MediaQuery.of(context).padding.bottom + 12,
+        MediaQuery.of(context).padding.bottom + 10,
       ),
       decoration: BoxDecoration(
         color: cardBg,
@@ -1160,7 +840,7 @@ class ServicesScreenState extends State<ServicesScreen>
                 ? const SizedBox(key: ValueKey<String>('hint-ok'), height: 0)
                 : Padding(
                     key: const ValueKey<String>('hint-no'),
-                    padding: const EdgeInsets.only(bottom: 10),
+                    padding: const EdgeInsets.only(bottom: 8),
                     child: Row(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: <Widget>[
@@ -1174,7 +854,7 @@ class ServicesScreenState extends State<ServicesScreen>
                           child: Text(
                             _nextHint(),
                             textAlign: TextAlign.center,
-                            style: tStyle(12, 7, c: inkMuted),
+                            style: tStyle(11, 7, c: inkMuted),
                           ),
                         ),
                       ],
@@ -1184,15 +864,7 @@ class ServicesScreenState extends State<ServicesScreen>
           Row(
             children: <Widget>[
               if (_currentStep > 0) ...<Widget>[
-                GestureDetector(
-                  onTap: _prevStep,
-                  child: Container(
-                    width: 56,
-                    height: 56,
-                    decoration: boxDec(c: innerSurface, r: 16, b: bdr),
-                    child: Icon(Icons.arrow_back_rounded, color: ink, size: 22),
-                  ),
-                ),
+                _backBtn(),
                 const SizedBox(width: 12),
               ],
               Expanded(
@@ -1203,10 +875,20 @@ class ServicesScreenState extends State<ServicesScreen>
                     onTap: ok ? _nextStep : null,
                     child: AnimatedContainer(
                       duration: const Duration(milliseconds: 300),
-                      height: 56,
+                      height: 50,
                       decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(25),
                         gradient: ok
-                            ? goldGradient
+                            ? const LinearGradient(
+                                begin: Alignment.centerLeft,
+                                end: Alignment.centerRight,
+                                colors: <Color>[
+                                  Color(0xFF0E8F9A),
+                                  Color(0xFF26C6DA),
+                                  Color(0xFF9DF2D6),
+                                ],
+                                stops: <double>[0.0, 0.6, 1.0],
+                              )
                             : LinearGradient(
                                 colors: dk
                                     ? <Color>[innerSurface, innerSurface]
@@ -1215,32 +897,28 @@ class ServicesScreenState extends State<ServicesScreen>
                                         Colors.grey.shade400,
                                       ],
                               ),
-                        borderRadius: BorderRadius.circular(16),
                         boxShadow: ok
                             ? <BoxShadow>[
                                 BoxShadow(
-                                  color: AppTheme.goldDeep.withOpacity(0.35),
-                                  blurRadius: 12,
-                                  offset: const Offset(0, 4),
+                                  color: const Color(
+                                    0xFF12A9BE,
+                                  ).withOpacity(0.38),
+                                  blurRadius: 20,
+                                  offset: const Offset(0, 9),
                                 ),
                               ]
                             : <BoxShadow>[],
                       ),
                       child: Center(
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: <Widget>[
-                            Text(
-                              _nextLabel(),
-                              style: tStyle(15, 8, c: Colors.white),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 16),
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(
+                              _nextLabel().toUpperCase(),
+                              style: tStyle(12.5, 7, c: Colors.white, ls: 2),
                             ),
-                            const SizedBox(width: 8),
-                            const Icon(
-                              Icons.arrow_forward_rounded,
-                              color: Colors.white,
-                              size: 20,
-                            ),
-                          ],
+                          ),
                         ),
                       ),
                     ),
@@ -1256,24 +934,24 @@ class ServicesScreenState extends State<ServicesScreen>
 
   // ── SHARED SMALL WIDGETS ────────────────────────────────────────────────
   Widget _stepIntro(IconData icon, String title, String sub) => Container(
-    padding: const EdgeInsets.all(14),
-    decoration: boxDec(c: cardBg, r: 20, b: bdr, s: profileShadow),
+    padding: const EdgeInsets.all(12),
+    decoration: boxDec(c: cardBg, r: 18, b: bdr, s: profileShadow),
     child: Row(
       children: <Widget>[
         Container(
-          width: 44,
-          height: 44,
-          decoration: boxDec(g: goldGradient, r: 14),
-          child: Icon(icon, color: Colors.white, size: 22),
+          width: 36,
+          height: 36,
+          decoration: boxDec(g: goldGradient, r: 12),
+          child: Icon(icon, color: Colors.white, size: 18),
         ),
         const SizedBox(width: 12),
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
-              Text(title, style: tStyle(15, 8, c: ink)),
+              Text(title, style: tStyle(13.5, 8, c: ink)),
               const SizedBox(height: 2),
-              Text(sub, style: tStyle(12, 5, c: inkMuted, h: 1.4)),
+              Text(sub, style: tStyle(11, 5, c: inkMuted, h: 1.4)),
             ],
           ),
         ),
@@ -1286,18 +964,18 @@ class ServicesScreenState extends State<ServicesScreen>
     child: Row(
       children: <Widget>[
         Container(
-          width: 26,
-          height: 26,
+          width: 22,
+          height: 22,
           decoration: boxDec(g: goldGradient, shape: BoxShape.circle),
           child: Center(
-            child: Text("$n", style: tStyle(12.5, 9, c: Colors.white)),
+            child: Text("$n", style: tStyle(11.5, 9, c: Colors.white)),
           ),
         ),
         const SizedBox(width: 10),
         Expanded(
-          child: Text(title, style: tStyle(16, 8, c: ink)),
+          child: Text(title, style: tStyle(14.5, 8, c: ink)),
         ),
-        if (trailing != null) Text(trailing, style: tStyle(11.5, 7, c: kGold)),
+        if (trailing != null) Text(trailing, style: tStyle(10.5, 7, c: kGold)),
       ],
     ),
   );
@@ -1311,37 +989,31 @@ class ServicesScreenState extends State<ServicesScreen>
         decoration: boxDec(c: fill, r: 4, b: border),
       ),
       const SizedBox(width: 5),
-      Text(label, style: tStyle(11, 6, c: inkMuted)),
+      Text(label, style: tStyle(10, 6, c: inkMuted)),
     ],
   );
 
   // ── STEP 1 · SERVICE ────────────────────────────────────────────────────
   Widget _step1Service() => ListView(
-    padding: const EdgeInsets.fromLTRB(16, 20, 16, 24),
+    padding: const EdgeInsets.fromLTRB(16, 10, 16, 16),
     children: <Widget>[
-      _stepIntro(
-        Icons.medical_services_rounded,
-        "Choose a service",
-        "Tap the treatment you need. A small down payment reserves your slot — the balance is paid at the clinic.",
-      ),
-      const SizedBox(height: 16),
       Container(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 0),
         decoration: boxDec(c: innerSurface, b: bdr, s: profileShadow),
         child: Row(
           children: <Widget>[
-            const Icon(Icons.search_rounded, color: kGold, size: 22),
-            const SizedBox(width: 12),
+            const Icon(Icons.search_rounded, color: kGold, size: 20),
+            const SizedBox(width: 10),
             Expanded(
               child: TextField(
                 onChanged: (String v) => setState(() => _searchQuery = v),
                 decoration: InputDecoration(
                   hintText: "Search services...",
-                  hintStyle: tStyle(14, 4, c: inkMuted),
+                  hintStyle: tStyle(12.5, 4, c: inkMuted),
                   border: InputBorder.none,
-                  contentPadding: const EdgeInsets.symmetric(vertical: 14),
+                  contentPadding: const EdgeInsets.symmetric(vertical: 12),
                 ),
-                style: tStyle(14, 6, c: ink),
+                style: tStyle(12.5, 6, c: ink),
               ),
             ),
             if (_searchQuery.isNotEmpty)
@@ -1356,7 +1028,13 @@ class ServicesScreenState extends State<ServicesScreen>
           ],
         ),
       ),
-      const SizedBox(height: 16),
+      const SizedBox(height: 12),
+      _stepIntro(
+        Icons.medical_services_rounded,
+        "Choose a service",
+        "Tap the treatment you need. A small down payment reserves your slot — the balance is paid at the clinic.",
+      ),
+      const SizedBox(height: 12),
       if (selectedService != null)
         Container(
           margin: const EdgeInsets.only(bottom: 14),
@@ -1378,7 +1056,7 @@ class ServicesScreenState extends State<ServicesScreen>
               Expanded(
                 child: Text(
                   "${selectedService!.name} — ${selectedService!.price}",
-                  style: tStyle(13, 7, c: kGold),
+                  style: tStyle(11.5, 7, c: kGold),
                 ),
               ),
               GestureDetector(
@@ -1399,7 +1077,7 @@ class ServicesScreenState extends State<ServicesScreen>
                         color: kGold,
                       ),
                       const SizedBox(width: 4),
-                      Text("Change", style: tStyle(11.5, 8, c: kGold)),
+                      Text("Change", style: tStyle(10.5, 8, c: kGold)),
                     ],
                   ),
                 ),
@@ -1412,7 +1090,7 @@ class ServicesScreenState extends State<ServicesScreen>
           padding: const EdgeInsets.only(left: 4, bottom: 10),
           child: Text(
             "${_filteredServices.length} services available",
-            style: tStyle(12.5, 7, c: inkMuted),
+            style: tStyle(11.5, 7, c: inkMuted),
           ),
         ),
       if (_filteredServices.isEmpty)
@@ -1427,7 +1105,7 @@ class ServicesScreenState extends State<ServicesScreen>
                   color: inkMuted.withOpacity(0.3),
                 ),
                 const SizedBox(height: 16),
-                Text("No services found", style: tStyle(16, 7, c: inkMuted)),
+                Text("No services found", style: tStyle(14.5, 7, c: inkMuted)),
               ],
             ),
           ),
@@ -1449,11 +1127,11 @@ class ServicesScreenState extends State<ServicesScreen>
       },
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 300),
-        margin: const EdgeInsets.only(bottom: 12),
-        padding: const EdgeInsets.all(14),
+        margin: const EdgeInsets.only(bottom: 10),
+        padding: const EdgeInsets.all(10),
         decoration: boxDec(
           c: cardBg,
-          r: 20,
+          r: 18,
           b: sel ? kGold.withOpacity(0.6) : bdr,
           bw: sel ? 2 : 1,
           s: profileShadow,
@@ -1461,10 +1139,10 @@ class ServicesScreenState extends State<ServicesScreen>
         child: Row(
           children: <Widget>[
             Container(
-              width: 66,
-              height: 66,
+              width: 54,
+              height: 54,
               decoration: boxDec(
-                r: 16,
+                r: 14,
                 b: sel ? kGold : bdr,
                 bw: sel ? 2 : 1,
                 s: sel
@@ -1478,7 +1156,7 @@ class ServicesScreenState extends State<ServicesScreen>
                     : <BoxShadow>[],
               ),
               child: ClipRRect(
-                borderRadius: BorderRadius.circular(14),
+                borderRadius: BorderRadius.circular(12),
                 child: Image.asset(
                   s.imagePath,
                   fit: BoxFit.cover,
@@ -1494,20 +1172,20 @@ class ServicesScreenState extends State<ServicesScreen>
                 ),
               ),
             ),
-            const SizedBox(width: 14),
+            const SizedBox(width: 10),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: <Widget>[
-                  Text(s.name, style: tStyle(15, 8, c: sel ? kGold : ink)),
+                  Text(s.name, style: tStyle(13.5, 8, c: sel ? kGold : ink)),
                   const SizedBox(height: 3),
                   Text(
                     s.description,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
-                    style: tStyle(11.5, 5, c: inkMuted, h: 1.35),
+                    style: tStyle(10.5, 5, c: inkMuted, h: 1.35),
                   ),
-                  const SizedBox(height: 8),
+                  const SizedBox(height: 6),
                   Wrap(
                     spacing: 8,
                     runSpacing: 6,
@@ -1515,11 +1193,11 @@ class ServicesScreenState extends State<ServicesScreen>
                     children: <Widget>[
                       Container(
                         padding: const EdgeInsets.symmetric(
-                          horizontal: 9,
-                          vertical: 4,
+                          horizontal: 8,
+                          vertical: 3,
                         ),
                         decoration: boxDec(c: kGold.withOpacity(0.1), r: 8),
-                        child: Text(s.price, style: tStyle(13, 9, c: kGold)),
+                        child: Text(s.price, style: tStyle(11.5, 9, c: kGold)),
                       ),
                       Row(
                         mainAxisSize: MainAxisSize.min,
@@ -1530,7 +1208,7 @@ class ServicesScreenState extends State<ServicesScreen>
                             color: inkMuted,
                           ),
                           const SizedBox(width: 4),
-                          Text(s.duration, style: tStyle(11.5, 6, c: inkMuted)),
+                          Text(s.duration, style: tStyle(10.5, 6, c: inkMuted)),
                         ],
                       ),
                     ],
@@ -1544,7 +1222,7 @@ class ServicesScreenState extends State<ServicesScreen>
                   ? Icons.check_circle_rounded
                   : Icons.radio_button_unchecked_rounded,
               color: sel ? kGold : inkMuted.withOpacity(0.5),
-              size: 24,
+              size: 21,
             ),
           ],
         ),
@@ -1554,7 +1232,7 @@ class ServicesScreenState extends State<ServicesScreen>
 
   // ── STEP 2 · DATE, TIME & REMINDER ──────────────────────────────────────
   Widget _step2Schedule() => ListView(
-    padding: const EdgeInsets.fromLTRB(16, 20, 16, 24),
+    padding: const EdgeInsets.fromLTRB(16, 10, 16, 16),
     children: <Widget>[
       _stepIntro(
         Icons.event_available_rounded,
@@ -1581,14 +1259,14 @@ class ServicesScreenState extends State<ServicesScreen>
       GestureDetector(
         onTap: enabled ? onTap : null,
         child: Container(
-          width: 40,
-          height: 40,
+          width: 34,
+          height: 34,
           decoration: boxDec(
             c: enabled ? innerSurface : innerSurface.withOpacity(0.5),
             r: 12,
             b: enabled ? kGold.withOpacity(0.3) : bdr,
           ),
-          child: Icon(icon, color: enabled ? kGold : inkMuted, size: 22),
+          child: Icon(icon, color: enabled ? kGold : inkMuted, size: 20),
         ),
       );
 
@@ -1599,157 +1277,197 @@ class ServicesScreenState extends State<ServicesScreen>
       display.month,
     );
     final int firstWeekday = display.weekday % 7;
-    return Container(
-      decoration: boxDec(c: cardBg, r: 24, b: bdr, s: profileShadow),
-      padding: const EdgeInsets.all(20),
-      child: Column(
-        children: <Widget>[
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: <Widget>[
-              _monthArrow(
-                Icons.chevron_left_rounded,
-                _calendarMonthOffset > 0,
-                () => setState(() => _calendarMonthOffset--),
-              ),
-              GestureDetector(
-                onTap: _showMonthYearPicker,
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 8,
-                  ),
-                  decoration: boxDec(
-                    c: innerSurface,
-                    r: 12,
-                    b: kGold.withOpacity(0.3),
-                  ),
-                  child: Column(
-                    children: <Widget>[
-                      Text(
-                        DateFormat('MMMM').format(display),
-                        style: tStyle(16, 8, c: ink),
-                      ),
-                      Text("${display.year}", style: tStyle(12, 6, c: kGold)),
-                    ],
+
+    return GestureDetector(
+      onHorizontalDragEnd: (DragEndDetails details) {
+        final double velocity = details.primaryVelocity ?? 0;
+
+        if (velocity < -100 && _calendarMonthOffset < 12) {
+          // Swipe left: next month
+          setState(() {
+            _calendarMonthOffset++;
+          });
+        } else if (velocity > 100 && _calendarMonthOffset > 0) {
+          // Swipe right: previous month
+          setState(() {
+            _calendarMonthOffset--;
+          });
+        }
+      },
+      child: Container(
+        decoration: boxDec(c: cardBg, r: 20, b: bdr, s: profileShadow),
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          children: <Widget>[
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: <Widget>[
+                _monthArrow(
+                  Icons.chevron_left_rounded,
+                  _calendarMonthOffset > 0,
+                  () => setState(() => _calendarMonthOffset--),
+                ),
+                GestureDetector(
+                  onTap: _showMonthYearPicker,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 6,
+                    ),
+                    decoration: boxDec(
+                      c: innerSurface,
+                      r: 12,
+                      b: kGold.withOpacity(0.3),
+                    ),
+                    child: Column(
+                      children: <Widget>[
+                        Text(
+                          DateFormat('MMMM').format(display),
+                          style: tStyle(14.5, 8, c: ink),
+                        ),
+                        Text("${display.year}", style: tStyle(11, 6, c: kGold)),
+                      ],
+                    ),
                   ),
                 ),
+                _monthArrow(
+                  Icons.chevron_right_rounded,
+                  _calendarMonthOffset < 12,
+                  () => setState(() => _calendarMonthOffset++),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+
+            // ── WEEKDAY HEADERS ──
+            Row(
+              children: <String>["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"]
+                  .map(
+                    (String d) => Expanded(
+                      child: Center(
+                        child: Text(d, style: tStyle(11, 8, c: inkMuted)),
+                      ),
+                    ),
+                  )
+                  .toList(),
+            ),
+            const SizedBox(height: 8),
+
+            // ── CALENDAR GRID ──
+            GridView.builder(
+              padding: EdgeInsets.zero,
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: 7,
+                mainAxisExtent: 38,
+                mainAxisSpacing: 4,
               ),
-              _monthArrow(
-                Icons.chevron_right_rounded,
-                _calendarMonthOffset < 12,
-                () => setState(() => _calendarMonthOffset++),
+              itemCount: firstWeekday + daysInMonth,
+              itemBuilder: (BuildContext context, int index) {
+                if (index < firstWeekday) {
+                  return const SizedBox();
+                }
+
+                final int day = index - firstWeekday + 1;
+                final DateTime date = DateTime(
+                  display.year,
+                  display.month,
+                  day,
+                );
+
+                final bool disabled =
+                    date.isBefore(
+                      DateTime(today.year, today.month, today.day),
+                    ) ||
+                    date.weekday == DateTime.sunday;
+
+                final bool isSel =
+                    selectedDate != null &&
+                    DateUtils.isSameDay(selectedDate, date);
+
+                final bool isToday = DateUtils.isSameDay(today, date);
+
+                return GestureDetector(
+                  onTap: disabled
+                      ? null
+                      : () {
+                          HapticFeedback.selectionClick();
+                          setState(() {
+                            selectedDate = date;
+                            selectedTime = null;
+                          });
+                        },
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 200),
+                    margin: const EdgeInsets.all(2),
+                    decoration: boxDec(
+                      g: isSel ? goldGradient : null,
+                      c: isSel
+                          ? null
+                          : (isToday ? innerSurface : Colors.transparent),
+                      r: 12,
+                      b: isToday && !isSel ? kGold.withOpacity(0.5) : null,
+                      bw: 2,
+                      s: isSel
+                          ? <BoxShadow>[
+                              BoxShadow(
+                                color: kGold.withOpacity(0.3),
+                                blurRadius: 8,
+                                offset: const Offset(0, 4),
+                              ),
+                            ]
+                          : <BoxShadow>[],
+                    ),
+                    child: Center(
+                      child: Text(
+                        "$day",
+                        style: tStyle(
+                          12.5,
+                          isSel || isToday ? 8 : 6,
+                          c: isSel
+                              ? Colors.white
+                              : (disabled ? inkMuted.withOpacity(0.4) : ink),
+                        ),
+                      ),
+                    ),
+                  ),
+                );
+              },
+            ),
+
+            // ── SELECTED DATE DISPLAY ──
+            if (selectedDate != null) ...<Widget>[
+              const SizedBox(height: 12),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 8,
+                ),
+                decoration: boxDec(
+                  c: innerSurface,
+                  r: 12,
+                  b: kGold.withOpacity(0.3),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    const Icon(
+                      Icons.calendar_today_rounded,
+                      size: 14,
+                      color: kGold,
+                    ),
+                    const SizedBox(width: 8),
+                    Text(
+                      DateFormat('EEEE, MMMM d, yyyy').format(selectedDate!),
+                      style: tStyle(11.5, 7, c: kGold),
+                    ),
+                  ],
+                ),
               ),
             ],
-          ),
-          const SizedBox(height: 20),
-          Row(
-            children: <String>["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"]
-                .map(
-                  (String d) => Expanded(
-                    child: Center(
-                      child: Text(d, style: tStyle(12, 8, c: inkMuted)),
-                    ),
-                  ),
-                )
-                .toList(),
-          ),
-          const SizedBox(height: 12),
-          GridView.builder(
-            padding: EdgeInsets.zero,
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: 7,
-              mainAxisExtent: 44,
-              mainAxisSpacing: 6,
-            ),
-            itemCount: firstWeekday + daysInMonth,
-            itemBuilder: (BuildContext context, int index) {
-              if (index < firstWeekday) return const SizedBox();
-              final int day = index - firstWeekday + 1;
-              final DateTime date = DateTime(display.year, display.month, day);
-              final bool disabled =
-                  date.isBefore(DateTime(today.year, today.month, today.day)) ||
-                  date.weekday == DateTime.sunday;
-              final bool isSel =
-                  selectedDate != null &&
-                  DateUtils.isSameDay(selectedDate, date);
-              final bool isToday = DateUtils.isSameDay(today, date);
-              return GestureDetector(
-                onTap: disabled
-                    ? null
-                    : () {
-                        HapticFeedback.selectionClick();
-                        setState(() {
-                          selectedDate = date;
-                          selectedTime = null;
-                        });
-                      },
-                child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 200),
-                  margin: const EdgeInsets.all(2),
-                  decoration: boxDec(
-                    g: isSel ? goldGradient : null,
-                    c: isSel
-                        ? null
-                        : (isToday ? innerSurface : Colors.transparent),
-                    r: 12,
-                    b: isToday && !isSel ? kGold.withOpacity(0.5) : null,
-                    bw: 2,
-                    s: isSel
-                        ? <BoxShadow>[
-                            BoxShadow(
-                              color: kGold.withOpacity(0.3),
-                              blurRadius: 8,
-                              offset: const Offset(0, 4),
-                            ),
-                          ]
-                        : <BoxShadow>[],
-                  ),
-                  child: Center(
-                    child: Text(
-                      "$day",
-                      style: tStyle(
-                        14,
-                        isSel || isToday ? 8 : 6,
-                        c: isSel
-                            ? Colors.white
-                            : (disabled ? inkMuted.withOpacity(0.4) : ink),
-                      ),
-                    ),
-                  ),
-                ),
-              );
-            },
-          ),
-          if (selectedDate != null) ...<Widget>[
-            const SizedBox(height: 12),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-              decoration: boxDec(
-                c: innerSurface,
-                r: 12,
-                b: kGold.withOpacity(0.3),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: <Widget>[
-                  const Icon(
-                    Icons.calendar_today_rounded,
-                    size: 14,
-                    color: kGold,
-                  ),
-                  const SizedBox(width: 8),
-                  Text(
-                    DateFormat('EEEE, MMMM d, yyyy').format(selectedDate!),
-                    style: tStyle(13, 7, c: kGold),
-                  ),
-                ],
-              ),
-            ),
           ],
-        ],
+        ),
       ),
     );
   }
@@ -1768,7 +1486,7 @@ class ServicesScreenState extends State<ServicesScreen>
         children: <Widget>[
           Container(width: 40, height: 4, decoration: boxDec(c: bdr, r: 2)),
           const SizedBox(height: 20),
-          Text("Select Month & Year", style: tStyle(18, 8, c: ink)),
+          Text("Select Month & Year", style: tStyle(16, 8, c: ink)),
           const SizedBox(height: 20),
           SizedBox(
             height: 200,
@@ -1795,7 +1513,7 @@ class ServicesScreenState extends State<ServicesScreen>
                   ),
                   title: Text(
                     DateFormat('MMMM yyyy').format(d),
-                    style: tStyle(15, 7, c: cur ? kGold : ink),
+                    style: tStyle(13.5, 7, c: cur ? kGold : ink),
                   ),
                   onTap: () {
                     setState(() => _calendarMonthOffset = i);
@@ -1819,13 +1537,13 @@ class ServicesScreenState extends State<ServicesScreen>
         .where((String t) => t.endsWith('PM'))
         .toList();
     return Container(
-      padding: const EdgeInsets.all(18),
-      decoration: boxDec(c: cardBg, r: 24, b: bdr, s: profileShadow),
+      padding: const EdgeInsets.all(14),
+      decoration: boxDec(c: cardBg, r: 20, b: bdr, s: profileShadow),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
           _slotGroup("Morning", Icons.wb_sunny_outlined, morning),
-          const SizedBox(height: 18),
+          const SizedBox(height: 12),
           _slotGroup("Afternoon", Icons.wb_cloudy_outlined, afternoon),
           const SizedBox(height: 16),
           Container(height: 1, color: bdr),
@@ -1857,11 +1575,11 @@ class ServicesScreenState extends State<ServicesScreen>
           children: <Widget>[
             Icon(icon, size: 18, color: kGold),
             const SizedBox(width: 8),
-            Text(label, style: tStyle(14, 8, c: ink)),
+            Text(label, style: tStyle(12.5, 8, c: ink)),
             const Spacer(),
             Text(
               selectedDate == null ? "${slots.length} slots" : "$free open",
-              style: tStyle(11.5, 7, c: inkMuted),
+              style: tStyle(10.5, 7, c: inkMuted),
             ),
           ],
         ),
@@ -1872,9 +1590,9 @@ class ServicesScreenState extends State<ServicesScreen>
           physics: const NeverScrollableScrollPhysics(),
           gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
             crossAxisCount: 3,
-            mainAxisExtent: 48,
-            mainAxisSpacing: 8,
-            crossAxisSpacing: 8,
+            mainAxisExtent: 40,
+            mainAxisSpacing: 6,
+            crossAxisSpacing: 6,
           ),
           itemCount: slots.length,
           itemBuilder: (BuildContext context, int i) => _timeSlotTile(slots[i]),
@@ -1916,7 +1634,7 @@ class ServicesScreenState extends State<ServicesScreen>
           c: sel
               ? null
               : (booked ? Colors.redAccent.withOpacity(0.08) : innerSurface),
-          r: 14,
+          r: 12,
           b: sel ? kGold : (booked ? Colors.redAccent.withOpacity(0.35) : bdr),
           bw: sel ? 2 : 1,
           s: sel
@@ -1935,13 +1653,13 @@ class ServicesScreenState extends State<ServicesScreen>
             Text(
               t,
               style: tStyle(
-                12.5,
+                11.5,
                 8,
                 c: sel ? Colors.white : (booked ? red : ink),
                 d: booked ? TextDecoration.lineThrough : null,
               ),
             ),
-            if (booked) Text("BOOKED", style: tStyle(8.5, 9, c: red, ls: 0.6)),
+            if (booked) Text("BOOKED", style: tStyle(8, 9, c: red, ls: 0.6)),
           ],
         ),
       ),
@@ -1954,7 +1672,7 @@ class ServicesScreenState extends State<ServicesScreen>
         ? "${DateFormat('EEE, MMM d').format(selectedDate!)} at $selectedTime"
         : "your chosen time";
     return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 20, 16, 24),
+      padding: const EdgeInsets.fromLTRB(16, 10, 16, 16),
       children: <Widget>[
         _stepIntro(
           Icons.groups_rounded,
@@ -2008,11 +1726,11 @@ class ServicesScreenState extends State<ServicesScreen>
         opacity: available ? 1.0 : 0.5,
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 300),
-          margin: const EdgeInsets.only(bottom: 14),
-          padding: const EdgeInsets.all(16),
+          margin: const EdgeInsets.only(bottom: 10),
+          padding: const EdgeInsets.all(12),
           decoration: boxDec(
             c: cardBg,
-            r: 24,
+            r: 20,
             b: sel ? kGold.withOpacity(0.6) : bdr,
             bw: sel ? 2 : 1,
             s: profileShadow,
@@ -2024,15 +1742,15 @@ class ServicesScreenState extends State<ServicesScreen>
                 crossAxisAlignment: CrossAxisAlignment.center,
                 children: <Widget>[
                   Container(
-                    width: 72,
-                    height: 72,
+                    width: 60,
+                    height: 60,
                     decoration: boxDec(
-                      r: 20,
+                      r: 16,
                       b: sel ? kGold : bdr,
                       bw: sel ? 2 : 1,
                     ),
                     child: ClipRRect(
-                      borderRadius: BorderRadius.circular(18),
+                      borderRadius: BorderRadius.circular(14),
                       child: Image.asset(
                         d.imagePath,
                         fit: BoxFit.cover,
@@ -2049,13 +1767,13 @@ class ServicesScreenState extends State<ServicesScreen>
                       ),
                     ),
                   ),
-                  const SizedBox(width: 14),
+                  const SizedBox(width: 12),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: <Widget>[
-                        Text(d.name, style: tStyle(16, 9, c: ink)),
-                        const SizedBox(height: 5),
+                        Text(d.name, style: tStyle(14.5, 9, c: ink)),
+                        const SizedBox(height: 4),
                         Container(
                           padding: const EdgeInsets.symmetric(
                             horizontal: 10,
@@ -2064,10 +1782,10 @@ class ServicesScreenState extends State<ServicesScreen>
                           decoration: boxDec(c: kGold.withOpacity(0.1), r: 8),
                           child: Text(
                             d.specialty,
-                            style: tStyle(11.5, 7, c: kGold),
+                            style: tStyle(10.5, 7, c: kGold),
                           ),
                         ),
-                        const SizedBox(height: 7),
+                        const SizedBox(height: 5),
                         Container(
                           padding: const EdgeInsets.symmetric(
                             horizontal: 9,
@@ -2098,7 +1816,7 @@ class ServicesScreenState extends State<ServicesScreen>
                               Text(
                                 badge,
                                 style: tStyle(
-                                  10.5,
+                                  9.5,
                                   8,
                                   c: sel
                                       ? Colors.white
@@ -2115,9 +1833,9 @@ class ServicesScreenState extends State<ServicesScreen>
                   ),
                 ],
               ),
-              const SizedBox(height: 12),
-              Text(d.bio, style: tStyle(12, 5, c: inkMuted, h: 1.5)),
-              const SizedBox(height: 12),
+              const SizedBox(height: 10),
+              Text(d.bio, style: tStyle(11, 5, c: inkMuted, h: 1.45)),
+              const SizedBox(height: 10),
               Wrap(
                 spacing: 6,
                 runSpacing: 6,
@@ -2137,7 +1855,7 @@ class ServicesScreenState extends State<ServicesScreen>
                       ),
                       child: Text(
                         sv,
-                        style: tStyle(11, 7, c: m ? Colors.white : inkMuted),
+                        style: tStyle(10, 7, c: m ? Colors.white : inkMuted),
                       ),
                     );
                   }),
@@ -2150,7 +1868,7 @@ class ServicesScreenState extends State<ServicesScreen>
                       decoration: boxDec(c: innerSurface, r: 8, b: bdr),
                       child: Text(
                         "+${shown.length - 3} more",
-                        style: tStyle(11, 7, c: inkMuted),
+                        style: tStyle(10, 7, c: inkMuted),
                       ),
                     ),
                 ],
@@ -2172,7 +1890,7 @@ class ServicesScreenState extends State<ServicesScreen>
     ];
     void rebuild() => setState(() {});
     return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 20, 16, 24),
+      padding: const EdgeInsets.fromLTRB(16, 10, 16, 16),
       children: <Widget>[
         _stepIntro(
           Icons.badge_rounded,
@@ -2181,15 +1899,14 @@ class ServicesScreenState extends State<ServicesScreen>
         ),
         const SizedBox(height: 16),
         Container(
-          padding: const EdgeInsets.all(20),
-          decoration: boxDec(c: cardBg, r: 24, b: bdr, s: profileShadow),
+          padding: const EdgeInsets.all(14),
+          decoration: boxDec(c: cardBg, r: 20, b: bdr, s: profileShadow),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
               _buildSectionHeader("Personal Details"),
-              const SizedBox(height: 20),
-              inputField(
-                dk,
+              const SizedBox(height: 12),
+              _inputField(
                 "Full Name",
                 Icons.person_outline_rounded,
                 _fullNameCtrl,
@@ -2198,8 +1915,7 @@ class ServicesScreenState extends State<ServicesScreen>
                 ],
                 onChanged: rebuild,
               ),
-              inputField(
-                dk,
+              _inputField(
                 "Age",
                 Icons.cake_outlined,
                 _ageCtrl,
@@ -2210,8 +1926,7 @@ class ServicesScreenState extends State<ServicesScreen>
                 ],
                 onChanged: rebuild,
               ),
-              inputField(
-                dk,
+              _inputField(
                 "Contact Number",
                 Icons.phone_outlined,
                 _contactCtrl,
@@ -2228,7 +1943,7 @@ class ServicesScreenState extends State<ServicesScreen>
                   padding: const EdgeInsets.only(left: 12, top: 4),
                   child: Text(
                     "Must be exactly 11 digits and start with '09'",
-                    style: tStyle(11, 7, c: Colors.redAccent.shade200),
+                    style: tStyle(10, 7, c: Colors.redAccent.shade200),
                   ),
                 ),
             ],
@@ -2237,10 +1952,10 @@ class ServicesScreenState extends State<ServicesScreen>
         if (selectedService != null) ...<Widget>[
           const SizedBox(height: 16),
           Container(
-            padding: const EdgeInsets.all(16),
+            padding: const EdgeInsets.all(12),
             decoration: boxDec(
               c: innerSurface,
-              r: 20,
+              r: 18,
               b: kGold.withOpacity(0.3),
             ),
             child: Column(
@@ -2271,7 +1986,7 @@ class ServicesScreenState extends State<ServicesScreen>
   }
 
   Widget _buildAlarmConfiguratorCard() => Container(
-    padding: const EdgeInsets.all(18),
+    padding: const EdgeInsets.all(14),
     decoration: boxDec(
       c: cardBg,
       r: 22,
@@ -2284,8 +1999,8 @@ class ServicesScreenState extends State<ServicesScreen>
         Row(
           children: <Widget>[
             Container(
-              width: 42,
-              height: 42,
+              width: 36,
+              height: 36,
               decoration: boxDec(
                 g: _isAlarmEnabled ? goldGradient : null,
                 c: _isAlarmEnabled ? null : innerSurface,
@@ -2306,11 +2021,11 @@ class ServicesScreenState extends State<ServicesScreen>
                 children: <Widget>[
                   Text(
                     "Appointment Alarm Reminder",
-                    style: tStyle(15, 8, c: ink),
+                    style: tStyle(13.5, 8, c: ink),
                   ),
                   Text(
                     "Notify & ring before your scheduled visit",
-                    style: tStyle(12, 5, c: inkMuted),
+                    style: tStyle(11, 5, c: inkMuted),
                   ),
                 ],
               ),
@@ -2321,6 +2036,8 @@ class ServicesScreenState extends State<ServicesScreen>
               onChanged: (bool v) {
                 HapticFeedback.selectionClick();
                 setState(() => _isAlarmEnabled = v);
+                // ask for notification + exact-alarm permission when turned on
+                if (v) NotificationService.requestPermissions();
               },
             ),
           ],
@@ -2353,12 +2070,56 @@ class ServicesScreenState extends State<ServicesScreen>
                   ),
                   child: Text(
                     o['label'] as String,
-                    style: tStyle(11.5, 8, c: on ? Colors.white : ink),
+                    style: tStyle(10.5, 8, c: on ? Colors.white : ink),
                   ),
                 ),
               );
             }).toList(),
           ),
+          // Debug builds only: lets you check the real alarm on your phone.
+          // It disappears automatically in release builds.
+          if (kDebugMode) ...<Widget>[
+            const SizedBox(height: 12),
+            GestureDetector(
+              onTap: () async {
+                await NotificationService.requestPermissions();
+                final bool ok = await NotificationService.scheduleTest();
+                if (!mounted) return;
+                _snack(
+                  ok
+                      ? "Test alarm set for 1 minute from now. Close the app and lock your phone."
+                      : "Couldn't schedule: ${NotificationService.lastError ?? 'check notification permission'}",
+                  err: !ok,
+                );
+              },
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 10,
+                ),
+                decoration: boxDec(
+                  c: innerSurface,
+                  r: 12,
+                  b: kGold.withOpacity(0.4),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    const Icon(
+                      Icons.bug_report_outlined,
+                      size: 16,
+                      color: kGold,
+                    ),
+                    const SizedBox(width: 8),
+                    Text(
+                      "Test alarm in 1 minute",
+                      style: tStyle(11, 8, c: kGold),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
         ],
       ],
     ),
@@ -2366,17 +2127,17 @@ class ServicesScreenState extends State<ServicesScreen>
 
   // ── REVIEW HELPERS ──────────────────────────────────────────────────────
   Widget _kv(String k, String v, {Color? vc, bool bold = false}) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 6),
+    padding: const EdgeInsets.symmetric(vertical: 4),
     child: Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
-        Text(k, style: tStyle(12.5, 6, c: inkMuted)),
+        Text(k, style: tStyle(11.5, 6, c: inkMuted)),
         const SizedBox(width: 16),
         Expanded(
           child: Text(
             v,
             textAlign: TextAlign.right,
-            style: tStyle(13, bold ? 9 : 8, c: vc ?? ink),
+            style: tStyle(11.5, bold ? 9 : 8, c: vc ?? ink),
           ),
         ),
       ],
@@ -2384,26 +2145,26 @@ class ServicesScreenState extends State<ServicesScreen>
   );
 
   Widget _infoCard(String title, IconData icon, List<Widget> rows) => Container(
-    margin: const EdgeInsets.only(bottom: 12),
-    padding: const EdgeInsets.all(16),
-    decoration: boxDec(c: cardBg, r: 20, b: bdr, s: profileShadow),
+    margin: const EdgeInsets.only(bottom: 10),
+    padding: const EdgeInsets.all(12),
+    decoration: boxDec(c: cardBg, r: 18, b: bdr, s: profileShadow),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
         Row(
           children: <Widget>[
             Container(
-              width: 32,
-              height: 32,
+              width: 28,
+              height: 28,
               decoration: boxDec(
                 c: innerSurface,
-                r: 10,
+                r: 9,
                 b: kGold.withOpacity(0.3),
               ),
               child: Icon(icon, size: 17, color: kGold),
             ),
             const SizedBox(width: 10),
-            Text(title, style: tStyle(14.5, 8, c: ink)),
+            Text(title, style: tStyle(13, 8, c: ink)),
           ],
         ),
         const SizedBox(height: 10),
@@ -2419,13 +2180,13 @@ class ServicesScreenState extends State<ServicesScreen>
     final ClinicService? s = selectedService;
     final int dp = s?.downPayment ?? 0;
     return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 20, 16, 24),
+      padding: const EdgeInsets.fromLTRB(16, 10, 16, 16),
       children: <Widget>[
         Container(
-          padding: const EdgeInsets.all(18),
+          padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
             gradient: AppTheme.goldGradient,
-            borderRadius: BorderRadius.circular(24),
+            borderRadius: BorderRadius.circular(20),
             boxShadow: <BoxShadow>[
               BoxShadow(
                 color: kGold.withOpacity(0.3),
@@ -2437,13 +2198,13 @@ class ServicesScreenState extends State<ServicesScreen>
           child: Row(
             children: <Widget>[
               Container(
-                width: 44,
-                height: 44,
-                decoration: boxDec(c: Colors.white.withOpacity(0.2), r: 14),
+                width: 36,
+                height: 36,
+                decoration: boxDec(c: Colors.white.withOpacity(0.2), r: 12),
                 child: const Icon(
                   Icons.receipt_long_rounded,
                   color: Colors.white,
-                  size: 24,
+                  size: 20,
                 ),
               ),
               const SizedBox(width: 12),
@@ -2453,12 +2214,12 @@ class ServicesScreenState extends State<ServicesScreen>
                   children: <Widget>[
                     Text(
                       "Appointment Summary",
-                      style: tStyle(17, 9, c: Colors.white),
+                      style: tStyle(15.5, 9, c: Colors.white),
                     ),
                     const SizedBox(height: 2),
                     Text(
                       "Please review your details before paying",
-                      style: tStyle(12, 5, c: Colors.white.withOpacity(0.85)),
+                      style: tStyle(11, 5, c: Colors.white.withOpacity(0.85)),
                     ),
                   ],
                 ),
@@ -2468,13 +2229,13 @@ class ServicesScreenState extends State<ServicesScreen>
                 builder: (BuildContext c, Widget? w) => Transform.scale(
                   scale: 1 + (_pulseCtrl.value * 0.1),
                   child: Container(
-                    width: 44,
-                    height: 44,
-                    decoration: boxDec(c: Colors.white, r: 14),
+                    width: 36,
+                    height: 36,
+                    decoration: boxDec(c: Colors.white, r: 12),
                     child: const Icon(
                       Icons.shield_rounded,
                       color: kGold,
-                      size: 24,
+                      size: 20,
                     ),
                   ),
                 ),
@@ -2482,7 +2243,7 @@ class ServicesScreenState extends State<ServicesScreen>
             ],
           ),
         ),
-        const SizedBox(height: 16),
+        const SizedBox(height: 12),
         _infoCard("Treatment", Icons.medical_services_outlined, <Widget>[
           _kv("Service", s?.name ?? "—", bold: true),
           _kv("Price", s?.price ?? "—", vc: kGold),
@@ -2511,37 +2272,13 @@ class ServicesScreenState extends State<ServicesScreen>
           _kv("Contact", _contactCtrl.text.trim()),
         ]),
         _buildPaymentCard(),
-        if (_isAlarmEnabled) ...<Widget>[
-          const SizedBox(height: 14),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-            decoration: boxDec(c: cardBg, r: 18, b: kGold.withOpacity(0.3)),
-            child: SwitchListTile(
-              contentPadding: EdgeInsets.zero,
-              activeColor: kGold,
-              title: Text(
-                "Ring 5-Second Demo Alarm After Booking",
-                style: tStyle(13, 8, c: ink),
-              ),
-              subtitle: Text(
-                "Triggers the live alarm popup in 5s to demonstrate the reminder feature.",
-                style: tStyle(11.5, 5, c: inkMuted),
-              ),
-              value: _runDemoAlarmOnSubmit,
-              onChanged: (bool v) => setState(() => _runDemoAlarmOnSubmit = v),
-            ),
-          ),
-        ],
-        const SizedBox(height: 20),
-        goldBtn(
-          "Pay ${peso(dp)} & Submit Booking",
-          _submitBooking,
-          icon: Icons.lock_rounded,
-          s: <BoxShadow>[
-            BoxShadow(
-              color: kGold.withOpacity(0.5),
-              blurRadius: 25,
-              offset: const Offset(0, 10),
+        const SizedBox(height: 14),
+        Row(
+          children: <Widget>[
+            _backBtn(),
+            const SizedBox(width: 12),
+            Expanded(
+              child: _btn("Pay ${peso(dp)} & Submit Booking", _submitBooking),
             ),
           ],
         ),
@@ -2552,8 +2289,8 @@ class ServicesScreenState extends State<ServicesScreen>
             Icon(Icons.lock_outline_rounded, size: 13, color: inkMuted),
             const SizedBox(width: 6),
             Text(
-              "Your slot is reserved once the down payment is made",
-              style: tStyle(11.5, 6, c: inkMuted),
+              "Down payment required to reserve your slot.",
+              style: tStyle(10.5, 6, c: inkMuted),
             ),
           ],
         ),
@@ -2565,10 +2302,10 @@ class ServicesScreenState extends State<ServicesScreen>
     final ClinicService? s = selectedService;
     final int total = s?.amount ?? 0, dp = s?.downPayment ?? 0;
     return Container(
-      padding: const EdgeInsets.all(18),
+      padding: const EdgeInsets.all(14),
       decoration: boxDec(
         c: cardBg,
-        r: 22,
+        r: 20,
         b: kGold.withOpacity(0.45),
         s: profileShadow,
       ),
@@ -2578,18 +2315,18 @@ class ServicesScreenState extends State<ServicesScreen>
           _buildSectionHeader("Down Payment"),
           const SizedBox(height: 12),
           Container(
-            padding: const EdgeInsets.all(16),
+            padding: const EdgeInsets.all(12),
             decoration: boxDec(
               c: innerSurface,
-              r: 16,
+              r: 14,
               b: kGold.withOpacity(0.3),
             ),
             child: Row(
               children: <Widget>[
                 Container(
-                  width: 42,
-                  height: 42,
-                  decoration: boxDec(g: goldGradient, r: 12),
+                  width: 36,
+                  height: 36,
+                  decoration: boxDec(g: goldGradient, r: 11),
                   child: const Icon(
                     Icons.account_balance_wallet_outlined,
                     color: Colors.white,
@@ -2603,9 +2340,9 @@ class ServicesScreenState extends State<ServicesScreen>
                     children: <Widget>[
                       Text(
                         "Due Now (${(kDownPaymentRate * 100).round()}%)",
-                        style: tStyle(12.5, 7, c: inkMuted),
+                        style: tStyle(11.5, 7, c: inkMuted),
                       ),
-                      Text(peso(dp), style: tStyle(24, 9, c: kGold)),
+                      Text(peso(dp), style: tStyle(21.5, 9, c: kGold)),
                     ],
                   ),
                 ),
@@ -2629,19 +2366,19 @@ class ServicesScreenState extends State<ServicesScreen>
               },
               child: AnimatedContainer(
                 duration: const Duration(milliseconds: 250),
-                margin: const EdgeInsets.only(bottom: 10),
-                padding: const EdgeInsets.all(12),
+                margin: const EdgeInsets.only(bottom: 8),
+                padding: const EdgeInsets.all(10),
                 decoration: boxDec(
                   c: innerSurface,
-                  r: 16,
+                  r: 14,
                   b: on ? kGold : bdr,
                   bw: on ? 2 : 1,
                 ),
                 child: Row(
                   children: <Widget>[
                     Container(
-                      width: 42,
-                      height: 42,
+                      width: 36,
+                      height: 36,
                       decoration: boxDec(
                         g: on ? goldGradient : null,
                         c: on ? null : cardBg,
@@ -2661,9 +2398,9 @@ class ServicesScreenState extends State<ServicesScreen>
                         children: <Widget>[
                           Text(
                             m.name,
-                            style: tStyle(14, 8, c: on ? kGold : ink),
+                            style: tStyle(12.5, 8, c: on ? kGold : ink),
                           ),
-                          Text(m.hint, style: tStyle(11.5, 5, c: inkMuted)),
+                          Text(m.hint, style: tStyle(10.5, 5, c: inkMuted)),
                         ],
                       ),
                     ),
@@ -2681,7 +2418,7 @@ class ServicesScreenState extends State<ServicesScreen>
           }),
           Text(
             "Your down payment is deducted from your total bill. The remaining balance is paid at the clinic.",
-            style: tStyle(11.5, 5, c: inkMuted, h: 1.5),
+            style: tStyle(10.5, 5, c: inkMuted, h: 1.5),
           ),
         ],
       ),
@@ -2692,6 +2429,9 @@ class ServicesScreenState extends State<ServicesScreen>
   Widget _step6Success() {
     final Map<String, dynamic>? r = _receipt;
     final ClinicService? s = selectedService;
+    final String? ringText = _alarmRingAt == null
+        ? null
+        : DateFormat('EEE, MMM d • h:mm a').format(_alarmRingAt!);
     return Center(
       child: SingleChildScrollView(
         padding: const EdgeInsets.all(16),
@@ -2704,7 +2444,7 @@ class ServicesScreenState extends State<ServicesScreen>
               child: Column(
                 children: <Widget>[
                   Container(
-                    padding: const EdgeInsets.fromLTRB(20, 28, 20, 24),
+                    padding: const EdgeInsets.fromLTRB(20, 20, 20, 18),
                     decoration: BoxDecoration(
                       gradient: goldGradient,
                       borderRadius: const BorderRadius.vertical(
@@ -2719,8 +2459,8 @@ class ServicesScreenState extends State<ServicesScreen>
                               Transform.scale(
                                 scale: 1 + (_pulseCtrl.value * 0.06),
                                 child: Container(
-                                  width: 76,
-                                  height: 76,
+                                  width: 60,
+                                  height: 60,
                                   decoration: boxDec(
                                     c: Colors.white,
                                     shape: BoxShape.circle,
@@ -2735,7 +2475,7 @@ class ServicesScreenState extends State<ServicesScreen>
                                   child: const Icon(
                                     Icons.check_rounded,
                                     color: kGold,
-                                    size: 44,
+                                    size: 34,
                                   ),
                                 ),
                               ),
@@ -2743,15 +2483,15 @@ class ServicesScreenState extends State<ServicesScreen>
                         const SizedBox(height: 16),
                         Text(
                           "Booking Submitted!",
-                          style: tStyle(22, 9, c: Colors.white),
+                          style: tStyle(20, 9, c: Colors.white),
                         ),
                         const SizedBox(height: 4),
                         Text(
-                          _isAlarmEnabled
-                              ? "Alarm Active ($_selectedAlarmLabel)"
-                              : "Pending Dentist Approval",
+                          ringText != null
+                              ? "Alarm set for $ringText"
+                              : "Payment verification pending",
                           style: tStyle(
-                            12.5,
+                            11.5,
                             6,
                             c: Colors.white.withOpacity(0.9),
                           ),
@@ -2760,13 +2500,15 @@ class ServicesScreenState extends State<ServicesScreen>
                     ),
                   ),
                   Padding(
-                    padding: const EdgeInsets.all(22),
+                    padding: const EdgeInsets.all(16),
                     child: Column(
                       children: <Widget>[
                         Text(
-                          "Your down payment was received and your time slot is now reserved. Your appointment alarm reminder is set for $_selectedAlarmLabel.",
+                          ringText != null
+                              ? "Your payment proof was sent. Your time slot is held while our staff verify your GCash payment. Your phone will ring a reminder on $ringText."
+                              : "Your payment proof was sent. Your time slot is held while our staff verify your GCash payment.",
                           textAlign: TextAlign.center,
-                          style: tStyle(13.5, 4, c: inkMuted, h: 1.5),
+                          style: tStyle(12, 4, c: inkMuted, h: 1.5),
                         ),
                         if (selectedService != null &&
                             selectedDate != null &&
@@ -2811,6 +2553,12 @@ class ServicesScreenState extends State<ServicesScreen>
                             "Reference",
                             r['ref'] as String,
                           ),
+                          if (r['code'] != null)
+                            _confirmRow(
+                              Icons.tag_rounded,
+                              "Booking Code",
+                              r['code'] as String,
+                            ),
                           _confirmRow(
                             Icons.account_balance_wallet_outlined,
                             "Method",
@@ -2818,7 +2566,7 @@ class ServicesScreenState extends State<ServicesScreen>
                           ),
                           _confirmRow(
                             Icons.check_circle_outline_rounded,
-                            "Down Payment Paid",
+                            "Down Payment Sent",
                             peso(r['amount'] as int),
                             valColor: kGold,
                             highlight: true,
@@ -2830,56 +2578,12 @@ class ServicesScreenState extends State<ServicesScreen>
                           ),
                           _confirmRow(
                             Icons.schedule_rounded,
-                            "Paid On",
+                            "Submitted On",
                             DateFormat(
                               'MMM d, yyyy • h:mm a',
                             ).format(r['paidAt'] as DateTime),
                           ),
                         ],
-                        const SizedBox(height: 18),
-                        OutlinedButton.icon(
-                          style: OutlinedButton.styleFrom(
-                            foregroundColor: kGold,
-                            side: const BorderSide(color: kGold),
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 18,
-                              vertical: 12,
-                            ),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(14),
-                            ),
-                          ),
-                          onPressed: () {
-                            if (selectedDate == null ||
-                                selectedTime == null ||
-                                s == null ||
-                                selectedDentist == null)
-                              return;
-                            _snack("Ringing appointment alarm in 3 seconds...");
-                            Timer(const Duration(seconds: 3), () {
-                              if (!mounted) return;
-                              AppointmentAlarmCenter.scheduleAlarm(
-                                context: context,
-                                appointmentKey: 'manual_test_alarm',
-                                serviceName: s.name,
-                                dentistName: selectedDentist!.name,
-                                appointmentDateTime: _combineDateAndTime(
-                                  selectedDate!,
-                                  selectedTime!,
-                                ),
-                                displayTime: selectedTime!,
-                                leadMinutes: 0,
-                                isDarkMode: dk,
-                                triggerImmediateDemo: true,
-                              );
-                            });
-                          },
-                          icon: const Icon(Icons.notifications_active_rounded),
-                          label: Text(
-                            "Test Alarm Reminder Now",
-                            style: tStyle(13, 8),
-                          ),
-                        ),
                       ],
                     ),
                   ),
@@ -2887,38 +2591,119 @@ class ServicesScreenState extends State<ServicesScreen>
               ),
             ),
             const SizedBox(height: 24),
-            goldBtn("Book Another Appointment", () {
+            _btn("Book Another Appointment", () {
               HapticFeedback.lightImpact();
               _resetBooking();
             }),
-            const SizedBox(height: 12),
-            goldBtn(
-              "Back to Home",
-              () {
-                HapticFeedback.lightImpact();
-                _resetBooking();
-                widget.onGoHome();
-              },
-              filled: false,
-              fill: innerSurface,
-              fg: ink,
-              border: bdr,
-            ),
+            const SizedBox(height: 10),
+            _btn("Back to Home", () {
+              HapticFeedback.lightImpact();
+              _resetBooking();
+              widget.onGoHome();
+            }, filled: false),
           ],
         ),
       ),
     );
   }
 
+  // ── COMPACT BUTTON (same gradient as NEXT, no icon) ──
+  Widget _btn(String label, VoidCallback onTap, {bool filled = true}) =>
+      GestureDetector(
+        onTap: onTap,
+        child: Container(
+          height: 50,
+          width: double.infinity,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(25),
+            gradient: filled ? goldGradient : null,
+            color: filled ? null : innerSurface,
+            border: filled ? null : Border.all(color: bdr),
+            boxShadow: filled
+                ? <BoxShadow>[
+                    BoxShadow(
+                      color: const Color(0xFF12A9BE).withOpacity(0.38),
+                      blurRadius: 20,
+                      offset: const Offset(0, 9),
+                    ),
+                  ]
+                : <BoxShadow>[],
+          ),
+          child: Center(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  label.toUpperCase(),
+                  style: tStyle(
+                    12.5,
+                    7,
+                    c: filled ? Colors.white : ink,
+                    ls: 1.5,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+
+  // ── COMPACT TEXT FIELD (label above, small box) ──
+  Widget _inputField(
+    String label,
+    IconData icon,
+    TextEditingController ctrl, {
+    TextInputType kb = TextInputType.text,
+    List<TextInputFormatter>? f,
+    String? hint,
+    VoidCallback? onChanged,
+  }) => Padding(
+    padding: const EdgeInsets.only(bottom: 10),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        Text(label, style: tStyle(11.5, 8, c: ink)),
+        const SizedBox(height: 5),
+        Container(
+          padding: const EdgeInsets.fromLTRB(10, 2, 8, 2),
+          decoration: boxDec(c: innerSurface, r: 14, b: bdr),
+          child: Row(
+            children: <Widget>[
+              Icon(icon, size: 18, color: kGold),
+              const SizedBox(width: 8),
+              Expanded(
+                child: TextField(
+                  controller: ctrl,
+                  keyboardType: kb,
+                  inputFormatters: f,
+                  onChanged: (_) => onChanged?.call(),
+                  style: tStyle(12.5, 6, c: ink),
+                  decoration: InputDecoration(
+                    hintText: hint,
+                    hintStyle: tStyle(12, 4, c: inkMuted),
+                    border: InputBorder.none,
+                    isDense: true,
+                    contentPadding: const EdgeInsets.symmetric(vertical: 11),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    ),
+  );
+
   Widget _buildSectionHeader(String title) => Row(
     children: <Widget>[
       Container(
         width: 4,
-        height: 18,
+        height: 16,
         decoration: boxDec(g: goldGradient, r: 2),
       ),
       const SizedBox(width: 8),
-      Text(title, style: tStyle(14, 8, c: ink)),
+      Text(title, style: tStyle(12.5, 8, c: ink)),
     ],
   );
 
@@ -2933,8 +2718,8 @@ class ServicesScreenState extends State<ServicesScreen>
     child: Row(
       children: <Widget>[
         Container(
-          width: 40,
-          height: 40,
+          width: 34,
+          height: 34,
           decoration: boxDec(
             c: highlight ? innerSurface : innerSurface.withOpacity(0.5),
             r: 12,
@@ -2942,11 +2727,15 @@ class ServicesScreenState extends State<ServicesScreen>
           ),
           child: Icon(icon, size: 18, color: highlight ? kGold : inkMuted),
         ),
-        const SizedBox(width: 14),
+        const SizedBox(width: 10),
         Expanded(
           child: Text(
             label,
-            style: tStyle(13, highlight ? 7 : 6, c: highlight ? ink : inkMuted),
+            style: tStyle(
+              11.5,
+              highlight ? 7 : 6,
+              c: highlight ? ink : inkMuted,
+            ),
           ),
         ),
         Flexible(
@@ -2959,7 +2748,7 @@ class ServicesScreenState extends State<ServicesScreen>
             child: Text(
               val,
               textAlign: TextAlign.right,
-              style: tStyle(13, 8, c: valColor ?? ink),
+              style: tStyle(11.5, 8, c: valColor ?? ink),
             ),
           ),
         ),

@@ -46,8 +46,10 @@
 	<key>UIApplicationSupportsIndirectInputEvents</key>
 	<true/>
 	<key>NSCameraUsageDescription</key>
-<string>We need camera access to take a photo of your valid ID for verification.</string>
-<key>NSPhotoLibraryUsageDescription</key>
-<string>We need gallery access to upload your valid ID for verification.</string>
+	<string>We need camera access to take a photo of your valid ID for verification.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>We need gallery access to upload your valid ID and your GCash payment receipt.</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>Smile Art needs permission to save the clinic's GCash QR code to your photos.</string>
 </dict>
 </plist>

@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -95,140 +96,198 @@ class _GetStartedScreenState extends State<GetStartedScreen>
           ),
 
           SafeArea(
-            child: Column(
-              children: [
-                // ── FIXED SPACING: Forcing the text completely below the top curves ──
-                const SizedBox(height: 125),
-
-                // ── HEADER TEXT ──
-                FadeTransition(
-                  opacity: _fadeAnim,
-                  child: SlideTransition(
-                    position: _slideAnim,
-                    child: Column(
-                      children: [
-                        Text(
-                          'SMILE ART',
-                          style: GoogleFonts.dmSans(
-                            color: _goldPrimary,
-                            fontSize: 14,
-                            letterSpacing: 4.0,
-                            fontWeight: FontWeight.w900,
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        Text(
-                          'Your Masterpiece\nSmile Begins Here.',
-                          textAlign: TextAlign.center,
-                          style: GoogleFonts.dmSans(
-                            color: _textDark,
-                            fontSize: 34,
-                            height: 1.1,
-                            fontWeight: FontWeight.w900,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-
-                const Spacer(
-                  flex: 1,
-                ), // Reduced spacer so the image fits nicely below
-                // ── CIRCULAR IMAGE WITH POP-OUT HEAD ──
-                FadeTransition(
-                  opacity: _fadeAnim,
-                  child: SlideTransition(
-                    position: _slideAnim,
-                    child: SizedBox(
-                      height: 320, // Head is allowed to overflow above this
-                      width: double.infinity,
-                      child: Stack(
-                        alignment: Alignment.bottomCenter,
-                        clipBehavior: Clip.none,
+            child: LayoutBuilder(
+              builder: (context, c) {
+                // Everything scales with the space that is really available,
+                // so nothing overflows on short / small phones.
+                final double H = c.maxHeight, W = c.maxWidth;
+                final double k = (H / 760).clamp(0.6, 1.2);
+                final double circle = math.min(_circleSize * k, W * 0.78);
+                final double imgH = circle * (_imageHeight / _circleSize);
+                final double stageH = circle * (320 / _circleSize);
+                // Match the 50px button height used on the Login screen.
+                final double btnH = 50;
+                return SingleChildScrollView(
+                  physics: const ClampingScrollPhysics(),
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(minHeight: H),
+                    child: IntrinsicHeight(
+                      child: Column(
                         children: [
-                          // 1. The Glossy Gradient Circle
-                          Positioned(
-                            bottom: 0,
-                            child: Container(
-                              width: _circleSize,
-                              height: _circleSize,
-                              decoration: BoxDecoration(
-                                shape: BoxShape.circle,
-                                // Same gradient as the "Let's Get Started" button
-                                gradient: goldGradient,
-                                // Glassy rim
-                                // ignore: deprecated_member_use
-                                border: Border.all(
-                                  // ignore: deprecated_member_use
-                                  color: Colors.white.withOpacity(0.55),
-                                  width: 3,
-                                ),
-                                boxShadow: [
-                                  // Deep floating shadow for depth
-                                  BoxShadow(
-                                    // ignore: deprecated_member_use
-                                    color: _goldDeep.withOpacity(0.35),
-                                    blurRadius: 40,
-                                    spreadRadius: 2,
-                                    offset: const Offset(0, 20),
+                          // ── SPACING: keeps the text below the top curves ──
+                          SizedBox(height: 125 * k),
+
+                          // ── HEADER TEXT ──
+                          FadeTransition(
+                            opacity: _fadeAnim,
+                            child: SlideTransition(
+                              position: _slideAnim,
+                              child: Column(
+                                children: [
+                                  Text(
+                                    'SMILE ART',
+                                    style: GoogleFonts.dmSans(
+                                      color: _goldPrimary,
+                                      fontSize: 14,
+                                      letterSpacing: 4.0,
+                                      fontWeight: FontWeight.w900,
+                                    ),
                                   ),
-                                  // Soft cyan glow around the edge
-                                  BoxShadow(
-                                    // ignore: deprecated_member_use
-                                    color: _goldMid.withOpacity(0.25),
-                                    blurRadius: 28,
-                                    spreadRadius: -2,
-                                    offset: const Offset(0, 6),
+                                  const SizedBox(height: 8),
+                                  Text(
+                                    'Your Masterpiece\nSmile Begins Here.',
+                                    textAlign: TextAlign.center,
+                                    style: GoogleFonts.dmSans(
+                                      color: _textDark,
+                                      fontSize: (34 * k).clamp(24.0, 38.0),
+                                      height: 1.1,
+                                      fontWeight: FontWeight.w900,
+                                    ),
                                   ),
                                 ],
                               ),
-                              child: ClipOval(
+                            ),
+                          ),
+
+                          const Spacer(
+                            flex: 1,
+                          ), // Reduced spacer so the image fits nicely below
+                          // ── CIRCULAR IMAGE WITH POP-OUT HEAD ──
+                          FadeTransition(
+                            opacity: _fadeAnim,
+                            child: SlideTransition(
+                              position: _slideAnim,
+                              child: SizedBox(
+                                height:
+                                    stageH, // Head is allowed to overflow above this
+                                width: double.infinity,
                                 child: Stack(
-                                  fit: StackFit.expand,
+                                  alignment: Alignment.bottomCenter,
+                                  clipBehavior: Clip.none,
                                   children: [
-                                    // Inner shading: darker toward the bottom-right for roundness
-                                    Container(
-                                      decoration: BoxDecoration(
-                                        gradient: RadialGradient(
-                                          center: const Alignment(0.6, 0.9),
-                                          radius: 1.0,
-                                          colors: [
-                                            // ignore: deprecated_member_use
-                                            _goldDeep.withOpacity(0.45),
-                                            // ignore: deprecated_member_use
-                                            _goldDeep.withOpacity(0.0),
-                                          ],
-                                        ),
-                                      ),
-                                    ),
-                                    // Shine: bright glossy highlight at the top-left
-                                    Container(
-                                      decoration: BoxDecoration(
-                                        gradient: RadialGradient(
-                                          center: const Alignment(-0.55, -0.7),
-                                          radius: 0.85,
-                                          colors: [
-                                            // ignore: deprecated_member_use
-                                            Colors.white.withOpacity(0.6),
-                                            // ignore: deprecated_member_use
-                                            Colors.white.withOpacity(0.0),
-                                          ],
-                                        ),
-                                      ),
-                                    ),
-                                    // Thin inner ring for a polished look
-                                    Padding(
-                                      padding: const EdgeInsets.all(14),
-                                      child: DecoratedBox(
+                                    // 1. The Glossy Gradient Circle
+                                    Positioned(
+                                      bottom: 0,
+                                      child: Container(
+                                        width: circle,
+                                        height: circle,
                                         decoration: BoxDecoration(
                                           shape: BoxShape.circle,
+                                          // Same gradient as the "Let's Get Started" button
+                                          gradient: goldGradient,
+                                          // Glassy rim
+                                          // ignore: deprecated_member_use
                                           border: Border.all(
                                             // ignore: deprecated_member_use
                                             color: Colors.white.withOpacity(
-                                              0.28,
+                                              0.55,
                                             ),
-                                            width: 1.5,
+                                            width: 3,
+                                          ),
+                                          boxShadow: [
+                                            // Deep floating shadow for depth
+                                            BoxShadow(
+                                              // ignore: deprecated_member_use
+                                              color: _goldDeep.withOpacity(
+                                                0.35,
+                                              ),
+                                              blurRadius: 40,
+                                              spreadRadius: 2,
+                                              offset: const Offset(0, 20),
+                                            ),
+                                            // Soft cyan glow around the edge
+                                            BoxShadow(
+                                              // ignore: deprecated_member_use
+                                              color: _goldMid.withOpacity(0.25),
+                                              blurRadius: 28,
+                                              spreadRadius: -2,
+                                              offset: const Offset(0, 6),
+                                            ),
+                                          ],
+                                        ),
+                                        child: ClipOval(
+                                          child: Stack(
+                                            fit: StackFit.expand,
+                                            children: [
+                                              // Inner shading: darker toward the bottom-right for roundness
+                                              Container(
+                                                decoration: BoxDecoration(
+                                                  gradient: RadialGradient(
+                                                    center: const Alignment(
+                                                      0.6,
+                                                      0.9,
+                                                    ),
+                                                    radius: 1.0,
+                                                    colors: [
+                                                      // ignore: deprecated_member_use
+                                                      _goldDeep.withOpacity(
+                                                        0.45,
+                                                      ),
+                                                      // ignore: deprecated_member_use
+                                                      _goldDeep.withOpacity(
+                                                        0.0,
+                                                      ),
+                                                    ],
+                                                  ),
+                                                ),
+                                              ),
+                                              // Shine: bright glossy highlight at the top-left
+                                              Container(
+                                                decoration: BoxDecoration(
+                                                  gradient: RadialGradient(
+                                                    center: const Alignment(
+                                                      -0.55,
+                                                      -0.7,
+                                                    ),
+                                                    radius: 0.85,
+                                                    colors: [
+                                                      // ignore: deprecated_member_use
+                                                      Colors.white.withOpacity(
+                                                        0.6,
+                                                      ),
+                                                      // ignore: deprecated_member_use
+                                                      Colors.white.withOpacity(
+                                                        0.0,
+                                                      ),
+                                                    ],
+                                                  ),
+                                                ),
+                                              ),
+                                              // Thin inner ring for a polished look
+                                              Padding(
+                                                padding: const EdgeInsets.all(
+                                                  14,
+                                                ),
+                                                child: DecoratedBox(
+                                                  decoration: BoxDecoration(
+                                                    shape: BoxShape.circle,
+                                                    border: Border.all(
+                                                      // ignore: deprecated_member_use
+                                                      color: Colors.white
+                                                          .withOpacity(0.28),
+                                                      width: 1.5,
+                                                    ),
+                                                  ),
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                    // 2. The Doctor Image: centered in the circle, body
+                                    //    clipped to the circle, head popping out the top
+                                    Positioned(
+                                      bottom: 0,
+                                      child: SizedBox(
+                                        width: circle,
+                                        height: imgH,
+                                        child: ClipPath(
+                                          clipper: const _PopOutClipper(),
+                                          child: Image.asset(
+                                            'assets/krischelle.png',
+                                            fit: BoxFit.contain,
+                                            alignment: Alignment.bottomCenter,
                                           ),
                                         ),
                                       ),
@@ -238,114 +297,111 @@ class _GetStartedScreenState extends State<GetStartedScreen>
                               ),
                             ),
                           ),
-                          // 2. The Doctor Image: centered in the circle, body
-                          //    clipped to the circle, head popping out the top
-                          Positioned(
-                            bottom: 0,
-                            child: SizedBox(
-                              width: _circleSize,
-                              height: _imageHeight,
-                              child: ClipPath(
-                                clipper: const _PopOutClipper(),
-                                child: Image.asset(
-                                  'assets/krischelle.png',
-                                  fit: BoxFit.contain,
-                                  alignment: Alignment.bottomCenter,
+
+                          const Spacer(flex: 2),
+
+                          // ── LETS GET STARTED BUTTON ──
+                          FadeTransition(
+                            opacity: _fadeAnim,
+                            child: SlideTransition(
+                              position: _slideAnim,
+                              child: Padding(
+                                padding: EdgeInsets.symmetric(
+                                  horizontal: (W * 0.14).clamp(24.0, 55.0),
+                                ),
+                                child: GestureDetector(
+                                  onTap: () {
+                                    HapticFeedback.mediumImpact();
+
+                                    // ── FULLY FUNCTIONAL NAVIGATION ──
+                                    Navigator.pushReplacement(
+                                      context,
+                                      PageRouteBuilder(
+                                        pageBuilder:
+                                            (
+                                              context,
+                                              animation,
+                                              secondaryAnimation,
+                                            ) => const WelcomeScreen(),
+                                        transitionsBuilder:
+                                            (
+                                              context,
+                                              animation,
+                                              secondaryAnimation,
+                                              child,
+                                            ) {
+                                              return FadeTransition(
+                                                opacity: animation,
+                                                child: child,
+                                              );
+                                            },
+                                      ),
+                                    );
+                                  },
+                                  child: Container(
+                                    width: double.infinity,
+                                    height: btnH,
+                                    decoration: BoxDecoration(
+                                      gradient: goldGradient,
+                                      borderRadius: BorderRadius.circular(35),
+                                      boxShadow: [
+                                        BoxShadow(
+                                          // ignore: deprecated_member_use
+                                          color: _goldDeep.withOpacity(0.3),
+                                          blurRadius: 20,
+                                          offset: const Offset(0, 8),
+                                        ),
+                                      ],
+                                    ),
+                                    child: Row(
+                                      mainAxisAlignment:
+                                          MainAxisAlignment.center,
+                                      children: [
+                                        Flexible(
+                                          child: FittedBox(
+                                            fit: BoxFit.scaleDown,
+                                            child: Text(
+                                              "Let's Get Started",
+                                              style: GoogleFonts.dmSans(
+                                                color: Colors.white,
+                                                fontSize: 12.5 * k,
+                                                fontWeight: FontWeight.w700,
+                                                letterSpacing: 2.5,
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                        const SizedBox(width: 14),
+                                        Container(
+                                          padding: const EdgeInsets.all(6),
+                                          decoration: BoxDecoration(
+                                            // ignore: deprecated_member_use
+                                            color: Colors.white.withOpacity(
+                                              0.4,
+                                            ),
+                                            shape: BoxShape.circle,
+                                          ),
+                                          child: const Icon(
+                                            Icons.arrow_forward_rounded,
+                                            color: Colors.white,
+                                            size: 20,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
                                 ),
                               ),
                             ),
                           ),
+
+                          SizedBox(height: 150 * k), // Bottom padding safeguard
                         ],
                       ),
                     ),
                   ),
-                ),
-
-                const Spacer(flex: 2),
-
-                // ── LETS GET STARTED BUTTON ──
-                FadeTransition(
-                  opacity: _fadeAnim,
-                  child: SlideTransition(
-                    position: _slideAnim,
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 55.0),
-                      child: GestureDetector(
-                        onTap: () {
-                          HapticFeedback.mediumImpact();
-
-                          // ── FULLY FUNCTIONAL NAVIGATION ──
-                          Navigator.pushReplacement(
-                            context,
-                            PageRouteBuilder(
-                              pageBuilder:
-                                  (context, animation, secondaryAnimation) =>
-                                      const WelcomeScreen(),
-                              transitionsBuilder:
-                                  (
-                                    context,
-                                    animation,
-                                    secondaryAnimation,
-                                    child,
-                                  ) {
-                                    return FadeTransition(
-                                      opacity: animation,
-                                      child: child,
-                                    );
-                                  },
-                            ),
-                          );
-                        },
-                        child: Container(
-                          width: double.infinity,
-                          height: 64,
-                          decoration: BoxDecoration(
-                            gradient: goldGradient,
-                            borderRadius: BorderRadius.circular(35),
-                            boxShadow: [
-                              BoxShadow(
-                                // ignore: deprecated_member_use
-                                color: _goldDeep.withOpacity(0.3),
-                                blurRadius: 20,
-                                offset: const Offset(0, 8),
-                              ),
-                            ],
-                          ),
-                          child: Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Text(
-                                "Let's Get Started",
-                                style: GoogleFonts.dmSans(
-                                  color: Colors.white,
-                                  fontSize: 17,
-                                  fontWeight: FontWeight.w800,
-                                ),
-                              ),
-                              const SizedBox(width: 14),
-                              Container(
-                                padding: const EdgeInsets.all(6),
-                                decoration: BoxDecoration(
-                                  // ignore: deprecated_member_use
-                                  color: Colors.white.withOpacity(0.4),
-                                  shape: BoxShape.circle,
-                                ),
-                                child: const Icon(
-                                  Icons.arrow_forward_rounded,
-                                  color: Colors.white,
-                                  size: 20,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-
-                const SizedBox(height: 150), // Bottom padding safeguard
-              ],
+                );
+              },
             ),
           ),
         ],

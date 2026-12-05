@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../profile/profile_screen.dart';
 import 'services_screen.dart';
@@ -16,12 +17,12 @@ import 'dentist_profile_screen.dart';
 import 'service_details_screen.dart';
 import 'staff_profile_screen.dart';
 import '../auth/login_screen.dart';
-// ── NEW IMPORT ADDED HERE ──
-import '../screen/dashboard/appointment_service.dart';
 
 // ── MAIN DASHBOARD SCREEN: Hosts the home feed, services, calendar, and profile sections. ──
 import 'app_theme.dart';
+import 'notification_service.dart';
 import 'mock_data.dart';
+import 'package:dentalclinicsystem/responsive.dart';
 
 class DashboardScreen extends StatefulWidget {
   final String patientName, firstName, lastName, contactNo;
@@ -57,7 +58,8 @@ class _DashboardScreenState extends State<DashboardScreen>
 
   late AnimationController _heroAnim;
   late AnimationController _fabAnim;
-  int _notifCount = 0;
+  int get _notifCount =>
+      AppointmentService.instance.unreadCount(widget.patientName);
 
   late PageController _bannerPageCtrl;
   int _currentBanner = 0;
@@ -149,6 +151,7 @@ class _DashboardScreenState extends State<DashboardScreen>
       } else {
         // Update the status instantly if the dentist approved/declined
         appointments[index]['status'] = sa['status'];
+        appointments[index]['paymentStatus'] = sa['paymentStatus'];
       }
     }
     if (mounted) setState(() {});
@@ -185,7 +188,7 @@ class _DashboardScreenState extends State<DashboardScreen>
         backgroundColor: bg,
         extendBodyBehindAppBar: true,
         appBar: _appBar(),
-        endDrawer: _drawer(),
+        drawer: _drawer(),
         body: IndexedStack(
           index: _idx,
           children: [
@@ -236,69 +239,67 @@ class _DashboardScreenState extends State<DashboardScreen>
   // ── APP BAR: Top navigation header with profile, search toggle, and notifications. ──
   PreferredSizeWidget _appBar() => PreferredSize(
     preferredSize: const Size.fromHeight(70),
-    child: SafeArea(
-      child: AnimatedSwitcher(
-        duration: const Duration(milliseconds: 300),
-        child: Container(
-          key: ValueKey<bool>(_isSearchActive),
-          height: 70,
-          color: bg.withOpacity(0.97),
-          padding: const EdgeInsets.symmetric(horizontal: 20),
-          child: (_isSearchActive && _idx == 0)
-              ? _buildActiveSearchBar()
-              : Row(
-                  crossAxisAlignment: CrossAxisAlignment.center,
-                  children: [
-                    _avatar(
-                      '${widget.firstName.isNotEmpty ? widget.firstName[0] : ''}${widget.lastName.isNotEmpty ? widget.lastName[0] : ''}',
-                      24,
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Text(
-                            'Smile Dental Clinic',
-                            style: GoogleFonts.dmSans(
-                              color: txtMuted,
-                              fontSize: 12,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                          Text(
-                            widget.firstName,
-                            style: GoogleFonts.dmSans(
-                              color: txt,
-                              fontSize: 16,
-                              fontWeight: FontWeight.w800,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    // Search button ONLY displays on the Home feed (idx 0)
-                    if (_idx == 0) ...[
-                      _iconBtn(Icons.search_rounded, () {
-                        setState(() {
-                          _isSearchActive = true;
-                        });
-                        _searchFocus.requestFocus();
-                      }),
-                      const SizedBox(width: 8),
-                    ],
-                    _notifButton(),
-                    const SizedBox(width: 8),
-                    _iconBtn(
-                      Icons.menu_rounded,
-                      () => _scaffoldKey.currentState?.openEndDrawer(),
-                    ),
-                  ],
+    child: ColoredBox(
+      color: bg,
+      child: SafeArea(
+        child: AnimatedSwitcher(
+          duration: const Duration(milliseconds: 300),
+          child: Container(
+            key: ValueKey<bool>(_isSearchActive),
+            height: 70,
+            color: bg,
+            padding: const EdgeInsets.symmetric(horizontal: 20),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                // burger button (left) opens the side menu
+                _iconBtn(
+                  Icons.menu_rounded,
+                  () => _scaffoldKey.currentState?.openDrawer(),
                 ),
+                const SizedBox(width: 12),
+                Expanded(child: Center(child: _brandTitle())),
+                // notifications (right)
+                _notifButton(),
+              ],
+            ),
+          ),
         ),
       ),
     ),
+  );
+
+  // ── BRAND TITLE: "Smile" + gradient-cyan "Art" (Cinzel, like the About page) ──
+  Widget _brandTitle() => Row(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      Text(
+        'Smile',
+        style: GoogleFonts.cinzel(
+          color: txt,
+          fontSize: 20,
+          fontWeight: FontWeight.w900,
+          letterSpacing: 1.5,
+        ),
+      ),
+      ShaderMask(
+        blendMode: BlendMode.srcIn,
+        shaderCallback: (Rect r) => const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [Color(0xFF0E8F9A), Color(0xFF26C6DA), Color(0xFF6FDDBF)],
+        ).createShader(r),
+        child: Text(
+          'Art',
+          style: GoogleFonts.cinzel(
+            color: Colors.white,
+            fontSize: 20,
+            fontWeight: FontWeight.w900,
+            letterSpacing: 1.5,
+          ),
+        ),
+      ),
+    ],
   );
 
   // ── AVATAR: Dynamically renders the Memory Image or Initials ──
@@ -348,8 +349,8 @@ class _DashboardScreenState extends State<DashboardScreen>
       onTap();
     },
     child: Container(
-      width: 42,
-      height: 42,
+      width: Rsp.of(context).s(42).clamp(38.0, 44.0),
+      height: Rsp.of(context).s(42).clamp(38.0, 44.0),
       decoration: BoxDecoration(
         color: surface,
         borderRadius: BorderRadius.circular(12),
@@ -360,34 +361,37 @@ class _DashboardScreenState extends State<DashboardScreen>
   );
 
   // ── NOTIFICATION BUTTON: Bell icon with dynamic unread count badge. ──
-  Widget _notifButton() => Stack(
-    children: [
-      _iconBtn(Icons.notifications_outlined, _showNotifs),
-      if (_notifCount > 0)
-        Positioned(
-          right: 6,
-          top: 6,
-          child: Container(
-            width: 16,
-            height: 16,
-            decoration: BoxDecoration(
-              color: Colors.redAccent.shade200,
-              shape: BoxShape.circle,
-              border: Border.all(color: bg, width: 1.5),
-            ),
-            child: Center(
-              child: Text(
-                '$_notifCount',
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 8,
-                  fontWeight: FontWeight.bold,
+  Widget _notifButton() => AnimatedBuilder(
+    animation: AppointmentService.instance,
+    builder: (_, __) => Stack(
+      children: [
+        _iconBtn(Icons.notifications_outlined, _showNotifs),
+        if (_notifCount > 0)
+          Positioned(
+            right: 6,
+            top: 6,
+            child: Container(
+              width: 16,
+              height: 16,
+              decoration: BoxDecoration(
+                color: Colors.redAccent.shade200,
+                shape: BoxShape.circle,
+                border: Border.all(color: bg, width: 1.5),
+              ),
+              child: Center(
+                child: Text(
+                  '$_notifCount',
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 8,
+                    fontWeight: FontWeight.bold,
+                  ),
                 ),
               ),
             ),
           ),
-        ),
-    ],
+      ],
+    ),
   );
 
   // ── HOME FEED ──
@@ -399,7 +403,12 @@ class _DashboardScreenState extends State<DashboardScreen>
     color: AppTheme.goldPrimary,
     child: SingleChildScrollView(
       controller: _scrollCtrl,
-      padding: const EdgeInsets.only(top: 86, bottom: 110),
+      padding: EdgeInsets.only(
+        // status bar + the 70px app bar + a small gap (this context sits above
+        // the Scaffold, so padding.top is only the status bar)
+        top: MediaQuery.of(context).padding.top + 70 + 10,
+        bottom: 28,
+      ),
       physics: const AlwaysScrollableScrollPhysics(
         parent: BouncingScrollPhysics(),
       ),
@@ -408,22 +417,23 @@ class _DashboardScreenState extends State<DashboardScreen>
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            _searchBar(),
             if (_searchQuery.isNotEmpty)
               _searchResults()
             else ...[
-              const SizedBox(height: 16),
+              const SizedBox(height: 14),
               _heroCarousel(),
+              const SizedBox(height: 20),
+              _quickActions(),
               const SizedBox(height: 22),
-              _statsRow(),
-              const SizedBox(height: 26),
               _upcomingSection(),
-              const SizedBox(height: 28),
+              const SizedBox(height: 22),
               _servicesSection(),
-              const SizedBox(height: 28),
+              const SizedBox(height: 24),
               _specialistsSection(),
-              const SizedBox(height: 28),
+              const SizedBox(height: 24),
               _staffSection(),
-              const SizedBox(height: 28),
+              const SizedBox(height: 24),
               _tipsSection(),
             ],
           ],
@@ -432,59 +442,59 @@ class _DashboardScreenState extends State<DashboardScreen>
     ),
   );
 
-  // ── SEARCH BAR ──
-  Widget _buildActiveSearchBar() {
-    return Row(
-      children: [
-        Expanded(
-          child: Container(
-            height: 46,
-            decoration: BoxDecoration(
-              color: cardBg,
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(
-                color: _searchFocus.hasFocus ? AppTheme.goldPrimary : bdr,
-                width: _searchFocus.hasFocus ? 1.5 : 1,
-              ),
-              boxShadow: profileShadow,
+  // ── SEARCH BAR (sits above the hero banner on the home feed) ──
+  Widget _searchBar() {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 20),
+      child: Container(
+        height: 44,
+        decoration: BoxDecoration(
+          color: cardBg,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(
+            color: _searchFocus.hasFocus ? AppTheme.goldPrimary : bdr,
+            width: _searchFocus.hasFocus ? 1.5 : 1,
+          ),
+          boxShadow: profileShadow,
+        ),
+        child: TextField(
+          controller: _searchCtrl,
+          focusNode: _searchFocus,
+          onChanged: (val) => setState(() => _searchQuery = val.toLowerCase()),
+          style: GoogleFonts.dmSans(
+            color: txt,
+            fontSize: 13.5,
+            fontWeight: FontWeight.w600,
+          ),
+          decoration: InputDecoration(
+            hintText: 'Search services, dentists, staff...',
+            hintStyle: GoogleFonts.dmSans(
+              color: txtMuted.withOpacity(0.75),
+              fontSize: 13,
             ),
-            child: TextField(
-              controller: _searchCtrl,
-              focusNode: _searchFocus,
-              onChanged: (val) =>
-                  setState(() => _searchQuery = val.toLowerCase()),
-              style: GoogleFonts.dmSans(
-                color: txt,
-                fontSize: 15,
-                fontWeight: FontWeight.w600,
-              ),
-              decoration: InputDecoration(
-                hintText: 'Search services, dentists, staff...',
-                hintStyle: GoogleFonts.dmSans(color: txtMuted, fontSize: 14),
-                prefixIcon: const Icon(
-                  Icons.search_rounded,
-                  color: AppTheme.goldPrimary,
-                  size: 20,
-                ),
-                border: InputBorder.none,
-                contentPadding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 12,
-                ),
-              ),
+            prefixIcon: const Icon(
+              Icons.search_rounded,
+              color: AppTheme.goldPrimary,
+              size: 20,
             ),
+            suffixIcon: _searchQuery.isNotEmpty
+                ? IconButton(
+                    icon: Icon(Icons.close_rounded, color: txtMuted, size: 18),
+                    onPressed: () {
+                      setState(() {
+                        _searchQuery = "";
+                        _searchCtrl.clear();
+                        _searchFocus.unfocus();
+                      });
+                    },
+                  )
+                : null,
+            border: InputBorder.none,
+            isDense: true,
+            contentPadding: const EdgeInsets.symmetric(vertical: 13),
           ),
         ),
-        const SizedBox(width: 12),
-        _iconBtn(Icons.close_rounded, () {
-          setState(() {
-            _isSearchActive = false;
-            _searchQuery = "";
-            _searchCtrl.clear();
-            _searchFocus.unfocus();
-          });
-        }),
-      ],
+      ),
     );
   }
 
@@ -690,7 +700,7 @@ class _DashboardScreenState extends State<DashboardScreen>
     return Column(
       children: [
         SizedBox(
-          height: 240,
+          height: Rsp.of(context).h(150),
           child: PageView.builder(
             controller: _bannerPageCtrl,
             physics: const BouncingScrollPhysics(),
@@ -699,7 +709,7 @@ class _DashboardScreenState extends State<DashboardScreen>
             itemBuilder: (context, index) => _buildBannerCard(index),
           ),
         ),
-        const SizedBox(height: 14),
+        const SizedBox(height: 10),
         Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: List.generate(3, (index) {
@@ -755,12 +765,16 @@ class _DashboardScreenState extends State<DashboardScreen>
     }
 
     final double w = MediaQuery.of(context).size.width;
+    final double bw = w - 40; // banner width (20px margin each side)
+    final double photoW = bw * 0.34; // photo frame
+    final double textW =
+        bw - 18 - 12 - photoW - 10; // text never reaches the photo
 
     return Container(
       margin: const EdgeInsets.symmetric(horizontal: 20),
       decoration: BoxDecoration(
         gradient: goldGradient,
-        borderRadius: BorderRadius.circular(30),
+        borderRadius: BorderRadius.circular(24),
         boxShadow: profileShadow,
       ),
       clipBehavior: Clip.hardEdge,
@@ -793,16 +807,16 @@ class _DashboardScreenState extends State<DashboardScreen>
           ),
           // framed picture on the right
           Positioned(
-            right: 16,
-            top: 16,
-            bottom: 16,
-            width: w * 0.36,
+            right: 12,
+            top: 12,
+            bottom: 12,
+            width: photoW,
             child: Container(
               decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(24),
+                borderRadius: BorderRadius.circular(18),
                 border: Border.all(
                   color: Colors.white.withOpacity(0.85),
-                  width: 3,
+                  width: 2.5,
                 ),
                 boxShadow: [
                   BoxShadow(
@@ -813,7 +827,7 @@ class _DashboardScreenState extends State<DashboardScreen>
                 ],
               ),
               child: ClipRRect(
-                borderRadius: BorderRadius.circular(21),
+                borderRadius: BorderRadius.circular(15.5),
                 child: Image.asset(
                   imagePath,
                   fit: BoxFit.cover,
@@ -830,18 +844,18 @@ class _DashboardScreenState extends State<DashboardScreen>
           ),
           // text + button on the left
           Positioned(
-            left: 22,
+            left: 18,
             top: 0,
             bottom: 0,
-            width: w * 0.48,
+            width: textW,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
                 Container(
                   padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 4,
+                    horizontal: 8,
+                    vertical: 3,
                   ),
                   decoration: BoxDecoration(
                     color: Colors.white.withOpacity(0.22),
@@ -851,35 +865,35 @@ class _DashboardScreenState extends State<DashboardScreen>
                     tag,
                     style: GoogleFonts.dmSans(
                       color: Colors.white,
-                      fontSize: 10,
+                      fontSize: 8.5,
                       fontWeight: FontWeight.w800,
-                      letterSpacing: 1.4,
+                      letterSpacing: 1.1,
                     ),
-                  ),
-                ),
-                const SizedBox(height: 10),
-                Text(
-                  title,
-                  style: GoogleFonts.dmSans(
-                    color: Colors.white,
-                    fontSize: 22,
-                    fontWeight: FontWeight.w900,
-                    height: 1.1,
                   ),
                 ),
                 const SizedBox(height: 6),
                 Text(
+                  title,
+                  style: GoogleFonts.dmSans(
+                    color: Colors.white,
+                    fontSize: Rsp.of(context).s(15).clamp(13.5, 16.5),
+                    fontWeight: FontWeight.w900,
+                    height: 1.1,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
                   sub,
                   style: GoogleFonts.dmSans(
                     color: Colors.white.withOpacity(0.88),
-                    fontSize: 12,
+                    fontSize: 10,
                     fontWeight: FontWeight.w500,
                     height: 1.3,
                   ),
-                  maxLines: 3,
+                  maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                 ),
-                const SizedBox(height: 14),
+                const SizedBox(height: 10),
                 GestureDetector(
                   onTap: () {
                     HapticFeedback.lightImpact();
@@ -910,8 +924,8 @@ class _DashboardScreenState extends State<DashboardScreen>
                   },
                   child: Container(
                     padding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 10,
+                      horizontal: 12,
+                      vertical: 7,
                     ),
                     decoration: BoxDecoration(
                       color: Colors.white,
@@ -935,15 +949,9 @@ class _DashboardScreenState extends State<DashboardScreen>
                             style: GoogleFonts.dmSans(
                               color: AppTheme.textDark,
                               fontWeight: FontWeight.w800,
-                              fontSize: 12.5,
+                              fontSize: 11,
                             ),
                           ),
-                        ),
-                        const SizedBox(width: 6),
-                        const Icon(
-                          Icons.arrow_forward_rounded,
-                          size: 14,
-                          color: AppTheme.goldPrimary,
                         ),
                       ],
                     ),
@@ -957,90 +965,139 @@ class _DashboardScreenState extends State<DashboardScreen>
     );
   }
 
-  // ── STATS ROW SHOWING PENDING, UPCOMING, AND COMPLETED APPOINTMENTS ──
-  Widget _statsRow() {
-    final pending = appointments.where((a) => a['status'] == 'pending').length;
-    final upcoming = appointments
-        .where((a) => a['status'] == 'upcoming')
-        .length;
-    final completed = appointments
-        .where((a) => a['status'] == 'completed')
-        .length;
+  // ── QUICK ACTIONS (History, Call, Email, Location) ──
+  static const String _clinicPhone = '09604349004';
+  static const String _clinicMapUrl =
+      'https://www.google.com/maps/search/?api=1&query=Gaisano+Grand+Mall+Liloan+Cebu';
+
+  Future<void> _launchExternal(Uri uri, String failMsg) async {
+    bool ok = false;
+    try {
+      ok = await launchUrl(uri, mode: LaunchMode.externalApplication);
+    } catch (_) {}
+    if (!ok && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            failMsg,
+            style: GoogleFonts.dmSans(fontWeight: FontWeight.w600),
+          ),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    }
+  }
+
+  void _openHistory() {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => HistoryScreen(
+          appointments: appointments,
+          patientName: widget.patientName,
+          firstName: widget.firstName,
+          isDarkMode: isDark,
+          lastName: widget.lastName,
+        ),
+      ),
+    );
+  }
+
+  Widget _quickActions() {
+    const Color cyan = Color(0xFF1AB5CB);
+    final List<List<dynamic>> items = [
+      [
+        Icons.event_available_rounded,
+        'My Visits',
+        cyan,
+        () => setState(() => _idx = 2), // Calendar tab
+      ],
+      [Icons.history_rounded, 'History', cyan, _openHistory],
+      [
+        Icons.phone_in_talk_rounded,
+        'Call',
+        cyan,
+        () => _launchExternal(
+          Uri.parse('tel:$_clinicPhone'),
+          'Could not open the phone dialer',
+        ),
+      ],
+      [
+        Icons.location_on_rounded,
+        'Location',
+        cyan,
+        () => _launchExternal(
+          Uri.parse(_clinicMapUrl),
+          'Could not open Google Maps',
+        ),
+      ],
+    ];
 
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 20),
       child: Row(
         children: [
-          _statCard(
-            '$pending',
-            'Pending',
-            Icons.schedule_rounded,
-            isDark ? const Color(0xFFF59E0B) : const Color(0xFFD97706),
-          ),
-          const SizedBox(width: 8),
-          _statCard(
-            '$upcoming',
-            'Upcoming',
-            Icons.hourglass_top_rounded,
-            AppTheme.goldPrimary,
-          ),
-          const SizedBox(width: 8),
-          _statCard(
-            '$completed',
-            'Completed',
-            Icons.check_circle_rounded,
-            isDark ? const Color(0xFF10B981) : const Color(0xFF059669),
-          ),
+          for (int i = 0; i < items.length; i++) ...[
+            Expanded(
+              child: _quickTile(
+                items[i][0] as IconData,
+                items[i][1] as String,
+                items[i][2] as Color,
+                items[i][3] as VoidCallback,
+              ),
+            ),
+            if (i < items.length - 1) const SizedBox(width: 10),
+          ],
         ],
       ),
     );
   }
 
-  // ── STATUS CARD USED IN STATS ROW FOR PENDING, UPCOMING, AND COMPLETED APPOINTMENTS ──
-  Widget _statCard(String val, String label, IconData icon, Color color) =>
-      Expanded(
-        child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 2),
-          decoration: BoxDecoration(
-            color: cardBg,
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: bdr),
-            boxShadow: profileShadow,
+  Widget _quickTile(
+    IconData icon,
+    String label,
+    Color color,
+    VoidCallback onTap,
+  ) => GestureDetector(
+    onTap: () {
+      HapticFeedback.lightImpact();
+      onTap();
+    },
+    child: Container(
+      height: 74,
+      decoration: BoxDecoration(
+        color: cardBg,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: bdr),
+        boxShadow: [
+          BoxShadow(
+            color: isDark
+                ? Colors.black.withOpacity(0.22)
+                : color.withOpacity(0.09),
+            blurRadius: 8,
+            offset: const Offset(0, 3),
           ),
-          child: Column(
-            children: [
-              Container(
-                width: 24,
-                height: 24,
-                decoration: BoxDecoration(
-                  color: color.withOpacity(0.12),
-                  shape: BoxShape.circle,
-                ),
-                child: Icon(icon, color: color, size: 12),
-              ),
-              const SizedBox(height: 6),
-              Text(
-                val,
-                style: GoogleFonts.dmSans(
-                  color: txt,
-                  fontSize: 16,
-                  fontWeight: FontWeight.w900,
-                ),
-              ),
-              Text(
-                label,
-                style: GoogleFonts.dmSans(
-                  color: txtMuted,
-                  fontSize: 9,
-                  fontWeight: FontWeight.w700,
-                ),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-            ],
+        ],
+      ),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Icon(icon, color: color, size: 26),
+          const SizedBox(height: 6),
+          Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: GoogleFonts.dmSans(
+              color: txt,
+              fontSize: 10.5,
+              fontWeight: FontWeight.w800,
+            ),
           ),
-        ),
-      );
+        ],
+      ),
+    ),
+  );
 
   // ── NEXT VISIT SECTION (PENDING AND UPCOMING APPOINTMENTS) ──
   Widget _upcomingSection() {
@@ -1064,7 +1121,7 @@ class _DashboardScreenState extends State<DashboardScreen>
                     'See All',
                     style: GoogleFonts.dmSans(
                       color: AppTheme.goldPrimary,
-                      fontSize: 13,
+                      fontSize: 12,
                       fontWeight: FontWeight.w700,
                     ),
                   ),
@@ -1077,17 +1134,19 @@ class _DashboardScreenState extends State<DashboardScreen>
           _emptyAppt()
         else
           SizedBox(
-            height: 230,
+            height: 124,
             child: ListView.builder(
               scrollDirection: Axis.horizontal,
               physics: const BouncingScrollPhysics(),
-              padding: const EdgeInsets.only(left: 20, right: 4),
+              padding: const EdgeInsets.only(left: 20, right: 8),
               itemCount: upcomingAndPending.length,
               itemBuilder: (context, index) {
                 return Padding(
-                  padding: const EdgeInsets.only(right: 16),
+                  padding: const EdgeInsets.only(right: 12),
                   child: SizedBox(
-                    width: MediaQuery.of(context).size.width * 0.85,
+                    width: upcomingAndPending.length == 1
+                        ? MediaQuery.of(context).size.width - 40
+                        : MediaQuery.of(context).size.width * 0.85,
                     child: _apptCard(
                       upcomingAndPending[index],
                       isCardInList: true,
@@ -1101,208 +1160,205 @@ class _DashboardScreenState extends State<DashboardScreen>
     );
   }
 
-  // ── PENDING AND UPCOMING APPOINTMENT CARD ──
+  // ── DENTIST PHOTO LOOKUP (by id first, then by name) ──
+  String? _dentistImg(Map<String, dynamic> a) {
+    final String id = (a['dentistId'] ?? '').toString();
+    final String name = (a['doctor'] ?? '').toString().trim().toLowerCase();
+    for (final Map<String, String> d in MockData.dentists) {
+      if ((id.isNotEmpty && d['id'] == id) ||
+          (d['name'] ?? '').trim().toLowerCase() == name) {
+        final String? img = d['img'];
+        if (img != null && img.isNotEmpty) return img;
+      }
+    }
+    return null;
+  }
+
+  // ── NEXT VISIT CARD: dentist photo, name, date/time, status. Tap → Calendar ──
   Widget _apptCard(Map<String, dynamic> a, {bool isCardInList = false}) {
     final DateTime? date = a['date'] as DateTime?;
     final String dateStr = date != null
-        ? DateFormat('EEEE, MMMM d, yyyy').format(date)
+        ? DateFormat('EEE, MMM d').format(date)
         : 'TBD';
-    String timeStr = a['time'] ?? 'TBD';
-    String status = a['status'] ?? 'pending';
-    bool isPending = status == 'pending';
-    String duration = a['duration'] ?? '—';
+    final String timeStr = (a['time'] ?? 'TBD').toString();
+    final bool isPending =
+        (a['status'] ?? 'pending').toString().toLowerCase() == 'pending';
+    final String? img = _dentistImg(a);
+    final Color stColor = isPending
+        ? (isDark ? Colors.orange.shade300 : Colors.orange.shade800)
+        : (isDark ? Colors.green.shade300 : Colors.green.shade700);
+    final Color stBg = isPending
+        ? Colors.orange.withOpacity(isDark ? 0.14 : 0.12)
+        : Colors.green.withOpacity(isDark ? 0.14 : 0.12);
 
-    return Container(
-      margin: isCardInList
-          ? EdgeInsets.zero
-          : const EdgeInsets.symmetric(horizontal: 20),
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: cardBg,
-        borderRadius: BorderRadius.circular(24),
-        border: Border.all(color: bdr),
-        boxShadow: profileShadow,
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 6,
-                ),
+    return GestureDetector(
+      onTap: () {
+        HapticFeedback.lightImpact();
+        setState(() => _idx = 2); // open the Calendar for full details
+      },
+      child: Container(
+        margin: isCardInList
+            ? EdgeInsets.zero
+            : const EdgeInsets.symmetric(horizontal: 20),
+        padding: const EdgeInsets.all(10),
+        decoration: BoxDecoration(
+          color: cardBg,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: bdr),
+          boxShadow: profileShadow,
+        ),
+        child: Row(
+          children: [
+            // ── Dentist photo with the same gradient ring as the specialists ──
+            Container(
+              width: 74,
+              height: double.infinity,
+              padding: const EdgeInsets.all(3),
+              decoration: BoxDecoration(
+                gradient: _svcGradient,
+                borderRadius: BorderRadius.circular(16),
+              ),
+              child: Container(
+                padding: const EdgeInsets.all(2.5),
                 decoration: BoxDecoration(
-                  color: isPending
-                      ? Colors.orange.shade100.withOpacity(isDark ? 0.1 : 0.4)
-                      : Colors.green.shade100.withOpacity(isDark ? 0.1 : 0.4),
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(
-                    color: isPending
-                        ? Colors.orange.shade300
-                        : Colors.green.shade300,
-                  ),
+                  color: cardBg,
+                  borderRadius: BorderRadius.circular(13),
                 ),
-                child: Text(
-                  isPending ? 'Pending Approval' : 'Confirmed',
-                  style: GoogleFonts.dmSans(
-                    color: isPending
-                        ? (isDark
-                              ? Colors.orange.shade300
-                              : Colors.orange.shade800)
-                        : (isDark
-                              ? Colors.green.shade300
-                              : Colors.green.shade800),
-                    fontSize: 11,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-              ),
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 6,
-                ),
-                decoration: BoxDecoration(
-                  color: innerSurface,
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(
-                    color: AppTheme.goldPrimary.withOpacity(0.3),
-                  ),
-                ),
-                child: Text(
-                  a['price'] ?? '—',
-                  style: GoogleFonts.dmSans(
-                    color: AppTheme.goldPrimary,
-                    fontSize: 14,
-                    fontWeight: FontWeight.w800,
-                  ),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(11),
+                  child: img == null
+                      ? Container(
+                          color: innerSurface,
+                          child: Icon(
+                            Icons.person_rounded,
+                            color: txtMuted,
+                            size: 32,
+                          ),
+                        )
+                      : Image.asset(
+                          img,
+                          width: double.infinity,
+                          height: double.infinity,
+                          fit: BoxFit.cover,
+                          alignment: Alignment.topCenter,
+                          errorBuilder: (c, e, s) => Container(
+                            color: innerSurface,
+                            child: Icon(
+                              Icons.person_rounded,
+                              color: txtMuted,
+                              size: 32,
+                            ),
+                          ),
+                        ),
                 ),
               ),
-            ],
-          ),
-          const SizedBox(height: 16),
-          Row(
-            children: [
-              Container(
-                width: 48,
-                height: 48,
-                decoration: BoxDecoration(
-                  color: innerSurface,
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(
-                    color: AppTheme.goldPrimary.withOpacity(0.2),
-                  ),
-                ),
-                child: const Icon(
-                  Icons.medical_services_rounded,
-                  color: AppTheme.goldPrimary,
-                  size: 24,
-                ),
-              ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      a['service'] ?? 'Appointment',
-                      style: GoogleFonts.dmSans(
-                        color: txt,
-                        fontWeight: FontWeight.w800,
-                        fontSize: 16,
-                      ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
+            ),
+            const SizedBox(width: 12),
+
+            // ── Details ──
+            Expanded(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 3,
                     ),
-                    const SizedBox(height: 4),
-                    Text(
-                      a['doctor'] ?? 'Dentist',
-                      style: GoogleFonts.dmSans(
-                        color: txtMuted,
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
-                      ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
+                    decoration: BoxDecoration(
+                      color: stBg,
+                      borderRadius: BorderRadius.circular(20),
                     ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 16),
-          Container(height: 1, color: bdr),
-          const SizedBox(height: 16),
-          Row(
-            children: [
-              Container(
-                padding: const EdgeInsets.all(8),
-                decoration: BoxDecoration(
-                  color: AppTheme.goldPrimary.withOpacity(0.08),
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: const Icon(
-                  Icons.calendar_today_rounded,
-                  size: 16,
-                  color: AppTheme.goldPrimary,
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      "Date & Time",
-                      style: GoogleFonts.dmSans(
-                        color: txtMuted,
-                        fontSize: 11,
-                        fontWeight: FontWeight.w600,
-                      ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Container(
+                          width: 6,
+                          height: 6,
+                          decoration: BoxDecoration(
+                            color: stColor,
+                            shape: BoxShape.circle,
+                          ),
+                        ),
+                        const SizedBox(width: 5),
+                        Text(
+                          isPending ? 'Pending' : 'Confirmed',
+                          style: GoogleFonts.dmSans(
+                            color: stColor,
+                            fontSize: 9.5,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ],
                     ),
-                    const SizedBox(height: 2),
-                    Text(
-                      "$dateStr • $timeStr",
-                      style: GoogleFonts.dmSans(
-                        color: txt,
-                        fontSize: 13,
-                        fontWeight: FontWeight.w700,
-                      ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    (a['doctor'] ?? 'Dentist').toString(),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: GoogleFonts.dmSans(
+                      color: txt,
+                      fontWeight: FontWeight.w900,
+                      fontSize: 13.5,
+                      letterSpacing: -0.2,
                     ),
-                  ],
-                ),
-              ),
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 8,
-                ),
-                decoration: BoxDecoration(
-                  color: innerSurface,
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: bdr),
-                ),
-                child: Row(
-                  children: [
-                    Icon(Icons.timer_outlined, size: 14, color: txtMuted),
-                    const SizedBox(width: 4),
-                    Text(
-                      duration,
-                      style: GoogleFonts.dmSans(
-                        color: txtMuted,
-                        fontSize: 11,
-                        fontWeight: FontWeight.w700,
-                      ),
+                  ),
+                  const SizedBox(height: 1),
+                  Text(
+                    (a['service'] ?? 'Appointment').toString(),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: GoogleFonts.dmSans(
+                      color: txtMuted,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
                     ),
-                  ],
-                ),
+                  ),
+                  const SizedBox(height: 7),
+                  Row(
+                    children: [
+                      const Icon(
+                        Icons.calendar_today_rounded,
+                        size: 12,
+                        color: _svcTeal,
+                      ),
+                      const SizedBox(width: 5),
+                      Flexible(
+                        child: Text(
+                          '$dateStr  •  $timeStr',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: GoogleFonts.dmSans(
+                            color: txt,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
               ),
-            ],
-          ),
-        ],
+            ),
+            const SizedBox(width: 8),
+            Container(
+              width: 30,
+              height: 30,
+              decoration: BoxDecoration(
+                color: _svcTeal.withOpacity(0.12),
+                shape: BoxShape.circle,
+              ),
+              child: const Icon(
+                Icons.arrow_forward_rounded,
+                size: 16,
+                color: _svcTeal,
+              ),
+            ),
+            const SizedBox(width: 4),
+          ],
+        ),
       ),
     );
   }
@@ -1311,10 +1367,10 @@ class _DashboardScreenState extends State<DashboardScreen>
   Widget _emptyAppt() => Center(
     child: Container(
       margin: const EdgeInsets.symmetric(horizontal: 20),
-      padding: const EdgeInsets.symmetric(vertical: 32, horizontal: 20),
+      padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 16),
       decoration: BoxDecoration(
         color: cardBg,
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(16),
         border: Border.all(color: bdr),
         boxShadow: profileShadow,
       ),
@@ -1323,24 +1379,24 @@ class _DashboardScreenState extends State<DashboardScreen>
         children: [
           Icon(
             Icons.event_busy_rounded,
-            size: 48,
+            size: 30,
             color: txtMuted.withOpacity(0.4),
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: 8),
           Text(
             'No upcoming visits',
             style: GoogleFonts.dmSans(
               color: txtMuted,
-              fontSize: 14,
+              fontSize: 12.5,
               fontWeight: FontWeight.w700,
             ),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 3),
           Text(
             'Schedule your next appointment today',
             style: GoogleFonts.dmSans(
               color: txtMuted,
-              fontSize: 12,
+              fontSize: 11,
               fontWeight: FontWeight.w500,
             ),
           ),
@@ -1366,7 +1422,7 @@ class _DashboardScreenState extends State<DashboardScreen>
                   'See All',
                   style: GoogleFonts.dmSans(
                     color: AppTheme.goldPrimary,
-                    fontSize: 13,
+                    fontSize: 12,
                     fontWeight: FontWeight.w700,
                   ),
                 ),
@@ -1374,21 +1430,21 @@ class _DashboardScreenState extends State<DashboardScreen>
             ],
           ),
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: 5),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 20),
           child: Text(
             'Swipe and tap a service to learn more',
             style: GoogleFonts.dmSans(
               color: txtMuted,
-              fontSize: 12,
+              fontSize: 11,
               fontWeight: FontWeight.w500,
             ),
           ),
         ),
-        const SizedBox(height: 16),
+        const SizedBox(height: 12),
         SizedBox(
-          height: 380,
+          height: Rsp.of(context).h(190),
           child: ListView.builder(
             scrollDirection: Axis.horizontal,
             physics: const BouncingScrollPhysics(),
@@ -1412,11 +1468,8 @@ class _DashboardScreenState extends State<DashboardScreen>
     colors: [_svcCyan, _svcMint],
   );
 
-  // ── SERVICES SECTION ──
-
-  // ── SERVICES SECTION ──
-
   // ── SERVICE CARD: Square card, bordered image with floating chips. ──
+
   Widget _serviceFullCard(Map<String, dynamic> s) {
     return GestureDetector(
       onTap: () async {
@@ -1434,13 +1487,13 @@ class _DashboardScreenState extends State<DashboardScreen>
         }
       },
       child: Container(
-        width: 280,
-        height: 280, // square
-        margin: const EdgeInsets.only(right: 16),
-        padding: const EdgeInsets.all(12),
+        width: Rsp.of(context).s(150).clamp(150.0, 190.0),
+        height: Rsp.of(context).h(180),
+        margin: const EdgeInsets.only(right: 12),
+        padding: const EdgeInsets.all(10),
         decoration: BoxDecoration(
           color: cardBg,
-          borderRadius: BorderRadius.circular(28),
+          borderRadius: BorderRadius.circular(22),
           border: Border.all(color: bdr),
           boxShadow: profileShadow,
         ),
@@ -1503,73 +1556,6 @@ class _DashboardScreenState extends State<DashboardScreen>
                             ),
                           ),
                         ),
-                        // price chip
-                        Positioned(
-                          top: 8,
-                          left: 8,
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 10,
-                              vertical: 5,
-                            ),
-                            decoration: BoxDecoration(
-                              gradient: _svcGradient,
-                              borderRadius: BorderRadius.circular(20),
-                              boxShadow: [
-                                BoxShadow(
-                                  color: _svcTeal.withOpacity(0.4),
-                                  blurRadius: 8,
-                                  offset: const Offset(0, 3),
-                                ),
-                              ],
-                            ),
-                            child: Text(
-                              s['p'] as String,
-                              style: GoogleFonts.dmSans(
-                                color: Colors.white,
-                                fontWeight: FontWeight.w800,
-                                fontSize: 12,
-                              ),
-                            ),
-                          ),
-                        ),
-                        // duration chip
-                        Positioned(
-                          bottom: 8,
-                          left: 8,
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 9,
-                              vertical: 4,
-                            ),
-                            decoration: BoxDecoration(
-                              color: Colors.black.withOpacity(0.45),
-                              borderRadius: BorderRadius.circular(20),
-                              border: Border.all(
-                                color: Colors.white.withOpacity(0.2),
-                              ),
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                const Icon(
-                                  Icons.access_time_rounded,
-                                  size: 12,
-                                  color: Colors.white,
-                                ),
-                                const SizedBox(width: 4),
-                                Text(
-                                  s['dur'] as String,
-                                  style: GoogleFonts.dmSans(
-                                    color: Colors.white,
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
                       ],
                     ),
                   ),
@@ -1577,9 +1563,9 @@ class _DashboardScreenState extends State<DashboardScreen>
               ),
             ),
 
-            // ── Details ──
+            // ── Details: treatment name + price only ──
             Padding(
-              padding: const EdgeInsets.fromLTRB(6, 10, 4, 2),
+              padding: const EdgeInsets.fromLTRB(4, 8, 4, 0),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -1591,54 +1577,289 @@ class _DashboardScreenState extends State<DashboardScreen>
                     style: GoogleFonts.dmSans(
                       color: txt,
                       fontWeight: FontWeight.w900,
-                      fontSize: 17,
-                      letterSpacing: -0.3,
+                      fontSize: 13,
+                      letterSpacing: -0.2,
                     ),
                   ),
-                  const SizedBox(height: 3),
+                  const SizedBox(height: 2),
                   Text(
-                    s['desc'] as String,
-                    maxLines: 2,
+                    s['p'] as String,
+                    maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: GoogleFonts.dmSans(
-                      color: txtMuted,
+                      color: _svcTeal,
+                      fontWeight: FontWeight.w800,
                       fontSize: 12,
-                      height: 1.45,
-                      fontWeight: FontWeight.w500,
                     ),
                   ),
-                  const SizedBox(height: 10),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // ── MEET OUR SPECIALISTS ──
+  Widget _specialistsSection() => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 20),
+        child: _secTitle('Meet Our Specialists'),
+      ),
+      const SizedBox(height: 16),
+      Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 20),
+        child: Column(
+          children: MockData.dentists.map((d) {
+            return Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: _specialistCard(d),
+            );
+          }).toList(),
+        ),
+      ),
+    ],
+  );
+
+  // ── MEET OUR CARE TEAM ──
+  // ── MEET OUR CARE TEAM ──
+
+  // ── STAFF SECTION ──
+  // Uses the same horizontal layout as the dentists.
+  Widget _staffSection() {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final cardWidth = constraints.maxWidth - 40;
+
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Padding(
+              padding: const EdgeInsets.only(left: 20, bottom: 12),
+              child: Row(
+                children: [
+                  Container(
+                    width: 4,
+                    height: 22,
+                    decoration: BoxDecoration(
+                      gradient: _svcGradient,
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Text(
+                    'Meet Our Care Team',
+                    style: TextStyle(
+                      fontSize: Rsp.of(context).s(18),
+                      fontWeight: FontWeight.w700,
+                      color: txt,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            ...MockData.staff.map((s) {
+              return Padding(
+                padding: const EdgeInsets.only(left: 20, right: 20, bottom: 12),
+                child: SizedBox(width: cardWidth, child: _staffCard(s)),
+              );
+            }),
+          ],
+        );
+      },
+    );
+  }
+
+  // ── SHARED HORIZONTAL ROW FOR DENTISTS AND STAFF ──
+  double get _teamCardH => Rsp.of(context).h(224);
+
+  Widget _teamRow(String title, int count, Widget Function(int) card) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 20),
+          child: _secTitle(title),
+        ),
+        const SizedBox(height: 16),
+        SizedBox(
+          height: _teamCardH + 16,
+          child: ListView.builder(
+            scrollDirection: Axis.horizontal,
+            physics: const BouncingScrollPhysics(),
+            padding: const EdgeInsets.only(left: 20, right: 4),
+            itemCount: count,
+            itemBuilder: (context, i) =>
+                Align(alignment: Alignment.topCenter, child: card(i)),
+          ),
+        ),
+      ],
+    );
+  }
+
+  // ── DENTIST CARD ──
+  Widget _specialistCard(Map<String, String> d) {
+    return _dentistCard(
+      img: d['img'] ?? '',
+      name: d['name'] ?? 'Dentist',
+      label: d['spec'] ?? 'Specialist',
+      experience: d['experience'] ?? 'Not specified',
+      rating: d['rating'] ?? '',
+      onTap: () => Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => DentistProfileScreen(dentist: d, isDarkMode: isDark),
+        ),
+      ),
+    );
+  }
+
+  // ── STAFF CARD ──
+  Widget _staffCard(Map<String, String> s) {
+    return _staffHorizontalCard(
+      img: s['img'] ?? '',
+      name: s['name'] ?? 'Staff Member',
+      experience: '2 Years',
+      role: s['role'] ?? 'Care Team',
+      onTap: () {
+        HapticFeedback.lightImpact();
+
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => StaffProfileScreen(staff: s, isDarkMode: isDark),
+          ),
+        );
+      },
+    );
+  }
+
+  // ── DENTIST CARD DESIGN ──
+  Widget _dentistCard({
+    required String img,
+    required String name,
+    required String label,
+    required String experience,
+    required String rating,
+    required VoidCallback onTap,
+  }) {
+    return GestureDetector(
+      onTap: () {
+        HapticFeedback.lightImpact();
+        onTap();
+      },
+      child: Container(
+        width: double.infinity,
+        height: 112,
+        padding: const EdgeInsets.all(8),
+        decoration: BoxDecoration(
+          color: cardBg,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: bdr),
+          boxShadow: profileShadow,
+        ),
+        child: Row(
+          children: [
+            // DENTIST IMAGE WITH BLUE GRADIENT BORDER
+            Container(
+              width: 88,
+              height: double.infinity,
+              padding: const EdgeInsets.all(3),
+              decoration: BoxDecoration(
+                gradient: _svcGradient,
+                borderRadius: BorderRadius.circular(15),
+                boxShadow: [
+                  BoxShadow(
+                    color: _svcTeal.withOpacity(0.30),
+                    blurRadius: 14,
+                    offset: const Offset(0, 5),
+                  ),
+                ],
+              ),
+              child: Container(
+                padding: const EdgeInsets.all(3),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(9),
+                  child: DecoratedBox(
+                    decoration: const BoxDecoration(gradient: _svcGradient),
+                    child: Image.asset(
+                      img,
+                      width: double.infinity,
+                      height: double.infinity,
+                      fit: BoxFit.cover,
+                      alignment: Alignment.topCenter,
+                      errorBuilder: (context, error, stackTrace) => Container(
+                        color: innerSurface,
+                        child: Icon(
+                          Icons.person_rounded,
+                          color: txtMuted,
+                          size: 36,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+
+            const SizedBox(width: 11),
+
+            // DENTIST INFORMATION
+            Expanded(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
                   Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Text(
-                        'Learn More',
-                        style: GoogleFonts.dmSans(
-                          color: _svcTeal,
-                          fontWeight: FontWeight.w800,
-                          fontSize: 13,
+                      Expanded(
+                        child: Text(
+                          name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: GoogleFonts.dmSans(
+                            color: txt,
+                            fontWeight: FontWeight.w900,
+                            fontSize: 13,
+                            letterSpacing: -0.2,
+                          ),
                         ),
                       ),
-                      Container(
-                        width: 32,
-                        height: 32,
-                        decoration: BoxDecoration(
-                          gradient: _svcGradient,
-                          shape: BoxShape.circle,
-                          boxShadow: [
-                            BoxShadow(
-                              color: _svcTeal.withOpacity(0.35),
-                              blurRadius: 10,
-                              offset: const Offset(0, 4),
-                            ),
-                          ],
+                      if (rating.isNotEmpty) ...[
+                        const SizedBox(width: 4),
+                        Text(
+                          rating,
+                          style: GoogleFonts.dmSans(
+                            color: txtMuted,
+                            fontSize: 10,
+                            fontWeight: FontWeight.w700,
+                          ),
                         ),
-                        child: const Icon(
-                          Icons.arrow_forward_rounded,
-                          color: Colors.white,
-                          size: 16,
+                        const SizedBox(width: 3),
+                        const Icon(
+                          Icons.star_rounded,
+                          color: Color(0xFFFFC83D),
+                          size: 15,
                         ),
-                      ),
+                      ],
+                    ],
+                  ),
+
+                  const SizedBox(height: 8),
+
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(child: _dentistInfo('Experience', experience)),
+                      const SizedBox(width: 5),
+                      Expanded(child: _dentistInfo('Specialist', label)),
                     ],
                   ),
                 ],
@@ -1650,155 +1871,136 @@ class _DashboardScreenState extends State<DashboardScreen>
     );
   }
 
-  // ── MEET OUR SPECIALISTS SECTION ──
-  Widget _specialistsSection() {
+  // ── SHARED INFORMATION STYLE ──
+  Widget _dentistInfo(String title, String value) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 20),
-          child: _secTitle('Meet Our Specialists'),
+        Text(
+          title,
+          maxLines: 1,
+          style: GoogleFonts.dmSans(
+            color: _svcTeal,
+            fontSize: 9,
+            fontWeight: FontWeight.w700,
+          ),
         ),
-        const SizedBox(height: 16),
-        SizedBox(
-          height: 270,
-          child: ListView.builder(
-            scrollDirection: Axis.horizontal,
-            physics: const BouncingScrollPhysics(),
-            padding: const EdgeInsets.only(left: 20, right: 4),
-            // The length automatically checks mock_data.dart, including Dr. Ericka!
-            itemCount: MockData.dentists.length,
-            itemBuilder: (context, index) =>
-                _specialistCard(MockData.dentists[index]),
+        const SizedBox(height: 2),
+        Text(
+          value,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: GoogleFonts.dmSans(
+            color: txt,
+            fontSize: 11,
+            fontWeight: FontWeight.w800,
           ),
         ),
       ],
     );
   }
 
-  // NOTE: uses _svcCyan, _svcMint, _svcTeal and _svcGradient, which are
-  // already defined in services_section.dart (same State class).
-
-  // ── MEET OUR SPECIALISTS SECTION ──
-
-  // ── SPECIALIST CARD: Round portrait with gradient ring. ──
-  Widget _specialistCard(Map<String, String> d) {
+  // ── STAFF CARD DESIGN ──
+  // Matches the dentist card dimensions and styling.
+  Widget _staffHorizontalCard({
+    required String img,
+    required String name,
+    required String experience,
+    required String role,
+    required VoidCallback onTap,
+  }) {
     return GestureDetector(
-      onTap: () {
-        HapticFeedback.lightImpact();
-        Navigator.push(
-          context,
-          MaterialPageRoute(
-            builder: (_) =>
-                DentistProfileScreen(dentist: d, isDarkMode: isDark),
-          ),
-        );
-      },
+      onTap: onTap,
       child: Container(
-        width: 156,
-        margin: const EdgeInsets.only(right: 16),
-        padding: const EdgeInsets.fromLTRB(14, 18, 14, 14),
+        width: double.infinity,
+        height: 112,
+        padding: const EdgeInsets.all(8),
         decoration: BoxDecoration(
           color: cardBg,
-          borderRadius: BorderRadius.circular(80),
+          borderRadius: BorderRadius.circular(20),
           border: Border.all(color: bdr),
           boxShadow: profileShadow,
         ),
-        child: Column(
+        child: Row(
           children: [
-            // ── Round portrait with gradient ring ──
+            // STAFF IMAGE WITH BLUE GRADIENT BORDER
             Container(
-              width: 112,
-              height: 112,
-              padding: const EdgeInsets.all(4),
+              width: 88,
+              height: double.infinity,
+              padding: const EdgeInsets.all(3),
               decoration: BoxDecoration(
-                shape: BoxShape.circle,
                 gradient: _svcGradient,
+                borderRadius: BorderRadius.circular(15),
                 boxShadow: [
                   BoxShadow(
-                    color: _svcTeal.withOpacity(0.35),
-                    blurRadius: 16,
-                    offset: const Offset(0, 6),
+                    color: _svcTeal.withOpacity(0.30),
+                    blurRadius: 14,
+                    offset: const Offset(0, 5),
                   ),
                 ],
               ),
               child: Container(
                 padding: const EdgeInsets.all(3),
                 decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: cardBg,
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(12),
                 ),
-                child: ClipOval(
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(9),
                   child: DecoratedBox(
                     decoration: const BoxDecoration(gradient: _svcGradient),
                     child: Image.asset(
-                      d['img']!,
+                      img,
                       width: double.infinity,
                       height: double.infinity,
                       fit: BoxFit.cover,
                       alignment: Alignment.topCenter,
-                      errorBuilder: (context, error, stackTrace) => const Icon(
-                        Icons.person_rounded,
-                        color: Colors.white70,
-                        size: 44,
+                      errorBuilder: (context, error, stackTrace) => Container(
+                        color: innerSurface,
+                        child: Icon(
+                          Icons.person_rounded,
+                          color: txtMuted,
+                          size: 40,
+                        ),
                       ),
                     ),
                   ),
                 ),
               ),
             ),
-            const SizedBox(height: 14),
-            Text(
-              d['name']!,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              textAlign: TextAlign.center,
-              style: GoogleFonts.dmSans(
-                color: txt,
-                fontWeight: FontWeight.w900,
-                fontSize: 15,
-                letterSpacing: -0.2,
-              ),
-            ),
-            const SizedBox(height: 6),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-              decoration: BoxDecoration(
-                color: _svcTeal.withOpacity(0.12),
-                borderRadius: BorderRadius.circular(20),
-                border: Border.all(color: _svcTeal.withOpacity(0.25)),
-              ),
-              child: Text(
-                d['spec']!,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: GoogleFonts.dmSans(
-                  color: _svcTeal,
-                  fontSize: 11,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-            ),
-            const Spacer(),
-            // round arrow button
-            Container(
-              width: 36,
-              height: 36,
-              decoration: BoxDecoration(
-                gradient: _svcGradient,
-                shape: BoxShape.circle,
-                boxShadow: [
-                  BoxShadow(
-                    color: _svcTeal.withOpacity(0.35),
-                    blurRadius: 10,
-                    offset: const Offset(0, 4),
+
+            const SizedBox(width: 12),
+
+            // STAFF INFORMATION
+            Expanded(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: GoogleFonts.dmSans(
+                      color: txt,
+                      fontWeight: FontWeight.w900,
+                      fontSize: 13,
+                      letterSpacing: -0.2,
+                    ),
+                  ),
+
+                  const SizedBox(height: 8),
+
+                  // EXPERIENCE FIRST, POSITION SECOND
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(child: _dentistInfo('Experience', experience)),
+                      const SizedBox(width: 5),
+                      Expanded(child: _dentistInfo('Position', role)),
+                    ],
                   ),
                 ],
-              ),
-              child: const Icon(
-                Icons.arrow_forward_rounded,
-                color: Colors.white,
-                size: 18,
               ),
             ),
           ],
@@ -1807,160 +2009,7 @@ class _DashboardScreenState extends State<DashboardScreen>
     );
   }
 
-  // ── STAFF SECTION: Horizontal list of clinic support team. ──
-  Widget _staffSection() {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 20),
-          child: _secTitle('Meet Our Care Team'),
-        ),
-        const SizedBox(height: 16),
-        SizedBox(
-          height: 270,
-          child: ListView.builder(
-            scrollDirection: Axis.horizontal,
-            physics: const BouncingScrollPhysics(),
-            padding: const EdgeInsets.only(left: 20, right: 4),
-            itemCount: MockData.staff.length,
-            itemBuilder: (context, index) => _staffCard(MockData.staff[index]),
-          ),
-        ),
-      ],
-    );
-  }
-
-  // NOTE: uses _svcCyan, _svcMint, _svcTeal and _svcGradient from
-  // services_section.dart (same State class).
-
-  // ── STAFF CARD: Round portrait with gradient ring (matches specialists). ──
-  // Use a list height of about 270 for the row that holds these cards.
-  Widget _staffCard(Map<String, String> s) {
-    return GestureDetector(
-      onTap: () {
-        HapticFeedback.lightImpact();
-        Navigator.push(
-          context,
-          MaterialPageRoute(
-            builder: (_) => StaffProfileScreen(staff: s, isDarkMode: isDark),
-          ),
-        );
-      },
-      child: Container(
-        width: 156,
-        margin: const EdgeInsets.only(right: 16),
-        padding: const EdgeInsets.fromLTRB(14, 18, 14, 14),
-        decoration: BoxDecoration(
-          color: cardBg,
-          borderRadius: BorderRadius.circular(80),
-          border: Border.all(color: bdr),
-          boxShadow: profileShadow,
-        ),
-        child: Column(
-          children: [
-            // Round portrait with gradient ring
-            Container(
-              width: 112,
-              height: 112,
-              padding: const EdgeInsets.all(4),
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                gradient: _svcGradient,
-                boxShadow: [
-                  BoxShadow(
-                    color: _svcTeal.withOpacity(0.35),
-                    blurRadius: 16,
-                    offset: const Offset(0, 6),
-                  ),
-                ],
-              ),
-              child: Container(
-                padding: const EdgeInsets.all(3),
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: cardBg,
-                ),
-                child: ClipOval(
-                  child: DecoratedBox(
-                    decoration: const BoxDecoration(gradient: _svcGradient),
-                    child: Image.asset(
-                      s['img']!,
-                      width: double.infinity,
-                      height: double.infinity,
-                      fit: BoxFit.cover,
-                      alignment: Alignment.topCenter,
-                      errorBuilder: (context, error, stackTrace) => const Icon(
-                        Icons.person_rounded,
-                        color: Colors.white70,
-                        size: 44,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-            const SizedBox(height: 14),
-            Text(
-              s['name']!,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              textAlign: TextAlign.center,
-              style: GoogleFonts.dmSans(
-                color: txt,
-                fontWeight: FontWeight.w900,
-                fontSize: 14,
-                height: 1.2,
-                letterSpacing: -0.2,
-              ),
-            ),
-            const SizedBox(height: 6),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-              decoration: BoxDecoration(
-                color: _svcTeal.withOpacity(0.12),
-                borderRadius: BorderRadius.circular(20),
-                border: Border.all(color: _svcTeal.withOpacity(0.25)),
-              ),
-              child: Text(
-                s['role']!,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: GoogleFonts.dmSans(
-                  color: _svcTeal,
-                  fontSize: 11,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-            ),
-            const Spacer(),
-            Container(
-              width: 36,
-              height: 36,
-              decoration: BoxDecoration(
-                gradient: _svcGradient,
-                shape: BoxShape.circle,
-                boxShadow: [
-                  BoxShadow(
-                    color: _svcTeal.withOpacity(0.35),
-                    blurRadius: 10,
-                    offset: const Offset(0, 4),
-                  ),
-                ],
-              ),
-              child: const Icon(
-                Icons.arrow_forward_rounded,
-                color: Colors.white,
-                size: 18,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  // ── DENTAL TIPS SECTION: Illustrated header on every card. ──
+  // ── DENTAL TIPS SECTION ──
   Widget _tipsSection() {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -1972,7 +2021,7 @@ class _DashboardScreenState extends State<DashboardScreen>
             children: [
               Container(
                 width: 4,
-                height: 38,
+                height: 34,
                 decoration: BoxDecoration(
                   gradient: _svcGradient,
                   borderRadius: BorderRadius.circular(4),
@@ -1983,13 +2032,20 @@ class _DashboardScreenState extends State<DashboardScreen>
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    _secTitle('Dental Tips'),
+                    Text(
+                      'Dental Tips',
+                      style: GoogleFonts.dmSans(
+                        color: txt,
+                        fontSize: Rsp.of(context).s(18),
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
                     const SizedBox(height: 2),
                     Text(
                       'Small habits for a healthier smile',
                       style: GoogleFonts.dmSans(
                         color: txtMuted,
-                        fontSize: 12,
+                        fontSize: 11,
                         fontWeight: FontWeight.w500,
                       ),
                     ),
@@ -1999,13 +2055,13 @@ class _DashboardScreenState extends State<DashboardScreen>
             ],
           ),
         ),
-        const SizedBox(height: 18),
+        const SizedBox(height: 14),
         SizedBox(
-          height: 310,
+          height: Rsp.of(context).h(225),
           child: ListView.builder(
             scrollDirection: Axis.horizontal,
             physics: const BouncingScrollPhysics(),
-            padding: const EdgeInsets.only(left: 20, right: 4, bottom: 12),
+            padding: const EdgeInsets.only(left: 20, right: 4, bottom: 8),
             itemCount: MockData.tips.length,
             itemBuilder: (context, index) =>
                 _tipCard(MockData.tips[index], index),
@@ -2015,29 +2071,28 @@ class _DashboardScreenState extends State<DashboardScreen>
     );
   }
 
-  // ── TIP CARD: Gradient banner (optional photo), icon badge, full text. ──
+  // ── TIP CARD ──
   Widget _tipCard(Map<String, dynamic> tip, int index) {
-    // Optional: add an 'img' asset path to a tip in mock_data.dart and it
-    // shows as the banner picture. Without one, a decorative banner is used.
     final String? imgPath = tip['img'] as String?;
 
     return Container(
-      width: 290,
-      margin: const EdgeInsets.only(right: 16),
+      width: Rsp.of(context).s(225).clamp(205.0, 250.0),
+      margin: const EdgeInsets.only(right: 12),
       decoration: BoxDecoration(
         color: cardBg,
-        borderRadius: BorderRadius.circular(28),
+        borderRadius: BorderRadius.circular(20),
         border: Border.all(color: bdr),
         boxShadow: profileShadow,
       ),
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(27),
+        borderRadius: BorderRadius.circular(19),
         child: Column(
+          mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             // ── Banner ──
             SizedBox(
-              height: 110,
+              height: 72,
               width: double.infinity,
               child: Stack(
                 fit: StackFit.expand,
@@ -2065,7 +2120,8 @@ class _DashboardScreenState extends State<DashboardScreen>
                         ),
                       ),
                     ),
-                  // decorative circles
+
+                  // Decorative circles
                   Positioned(
                     top: -34,
                     right: -22,
@@ -2090,24 +2146,26 @@ class _DashboardScreenState extends State<DashboardScreen>
                       ),
                     ),
                   ),
-                  // big faded icon watermark
+
+                  // Watermark icon
                   if (imgPath == null)
                     Positioned(
-                      right: 18,
-                      bottom: -10,
+                      right: 14,
+                      bottom: -8,
                       child: Icon(
                         tip['i'] as IconData,
-                        size: 92,
+                        size: 62,
                         color: Colors.white.withOpacity(0.28),
                       ),
                     ),
-                  // glass icon badge
+
+                  // Icon badge
                   Positioned(
-                    left: 20,
-                    top: 20,
+                    left: 12,
+                    top: 12,
                     child: Container(
-                      width: 52,
-                      height: 52,
+                      width: 36,
+                      height: 36,
                       decoration: BoxDecoration(
                         color: Colors.white.withOpacity(0.28),
                         shape: BoxShape.circle,
@@ -2119,18 +2177,19 @@ class _DashboardScreenState extends State<DashboardScreen>
                       child: Icon(
                         tip['i'] as IconData,
                         color: Colors.white,
-                        size: 26,
+                        size: 18,
                       ),
                     ),
                   ),
-                  // tip number chip
+
+                  // Tip number
                   Positioned(
-                    right: 16,
-                    top: 16,
+                    right: 10,
+                    top: 10,
                     child: Container(
                       padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 5,
+                        horizontal: 8,
+                        vertical: 4,
                       ),
                       decoration: BoxDecoration(
                         color: Colors.black.withOpacity(0.28),
@@ -2143,7 +2202,7 @@ class _DashboardScreenState extends State<DashboardScreen>
                         'TIP ${(index + 1).toString().padLeft(2, '0')}',
                         style: GoogleFonts.dmSans(
                           color: Colors.white,
-                          fontSize: 10.5,
+                          fontSize: 9,
                           fontWeight: FontWeight.w800,
                           letterSpacing: 0.8,
                         ),
@@ -2154,50 +2213,43 @@ class _DashboardScreenState extends State<DashboardScreen>
               ),
             ),
 
-            // ── Text ──
-            Expanded(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(20, 16, 20, 18),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      tip['t'] as String,
-                      style: GoogleFonts.dmSans(
-                        color: txt,
-                        fontWeight: FontWeight.w900,
-                        fontSize: 18,
-                        height: 1.2,
-                        letterSpacing: -0.3,
-                      ),
+            // ── Text Content ──
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    tip['t'] as String,
+                    style: GoogleFonts.dmSans(
+                      color: txt,
+                      fontWeight: FontWeight.w900,
+                      fontSize: 13.5,
+                      height: 1.2,
+                      letterSpacing: -0.3,
                     ),
-                    const SizedBox(height: 10),
-                    Container(
-                      width: 36,
-                      height: 3,
-                      decoration: BoxDecoration(
-                        gradient: _svcGradient,
-                        borderRadius: BorderRadius.circular(3),
-                      ),
+                  ),
+                  const SizedBox(height: 6),
+                  Container(
+                    width: 30,
+                    height: 3,
+                    decoration: BoxDecoration(
+                      gradient: _svcGradient,
+                      borderRadius: BorderRadius.circular(3),
                     ),
-                    const SizedBox(height: 10),
-                    // full description, scrolls if it is long
-                    Expanded(
-                      child: SingleChildScrollView(
-                        physics: const BouncingScrollPhysics(),
-                        child: Text(
-                          tip['d'] as String,
-                          style: GoogleFonts.dmSans(
-                            color: txt.withOpacity(0.85),
-                            fontSize: 14,
-                            fontWeight: FontWeight.w500,
-                            height: 1.6,
-                          ),
-                        ),
-                      ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    tip['d'] as String,
+                    style: GoogleFonts.dmSans(
+                      color: txt.withOpacity(0.85),
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w500,
+                      height: 1.4,
                     ),
-                  ],
-                ),
+                  ),
+                ],
               ),
             ),
           ],
@@ -2206,230 +2258,409 @@ class _DashboardScreenState extends State<DashboardScreen>
     );
   }
 
-  // ── NOTIFICATIONS PANEL ──
+  // ── NOTIFICATIONS PANEL (slides in from the right) ──
   void _showNotifs() {
-    showModalBottomSheet(
+    final String me = widget.patientName;
+    NotificationService.requestPermissions(); // ask for phone notifications
+    AppointmentService.instance.markAllRead(me);
+    showGeneralDialog(
       context: context,
-      backgroundColor: Colors.transparent,
-      builder: (_) => Container(
-        decoration: BoxDecoration(
-          color: cardBg,
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-        ),
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Center(
-              child: Container(
-                width: 40,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: bdr,
-                  borderRadius: BorderRadius.circular(2),
+      barrierDismissible: true,
+      barrierLabel: 'Notifications',
+      barrierColor: Colors.black.withOpacity(0.35),
+      transitionDuration: const Duration(milliseconds: 280),
+      pageBuilder: (ctx, _, __) {
+        final w = MediaQuery.of(ctx).size.width;
+        return Align(
+          alignment: Alignment.centerRight,
+          child: Material(
+            color: cardBg,
+            borderRadius: const BorderRadius.horizontal(
+              left: Radius.circular(28),
+            ),
+            child: SizedBox(
+              width: (w * 0.86).clamp(280.0, 380.0),
+              height: double.infinity,
+              child: MediaQuery(
+                // keep the panel readable even with a large system font size
+                data: MediaQuery.of(ctx).copyWith(
+                  textScaler: MediaQuery.of(
+                    ctx,
+                  ).textScaler.clamp(minScaleFactor: 0.85, maxScaleFactor: 1.0),
+                ),
+                child: SafeArea(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(18, 18, 18, 16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        // ── Header: title, Clear All, X close button ──
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                'Notifications',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: GoogleFonts.dmSans(
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w900,
+                                  color: txt,
+                                ),
+                              ),
+                            ),
+                            AnimatedBuilder(
+                              animation: AppointmentService.instance,
+                              builder: (_, __) =>
+                                  AppointmentService.instance
+                                      .notificationsFor(me)
+                                      .isEmpty
+                                  ? const SizedBox.shrink()
+                                  : TextButton(
+                                      style: TextButton.styleFrom(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 8,
+                                        ),
+                                        minimumSize: const Size(0, 32),
+                                        tapTargetSize:
+                                            MaterialTapTargetSize.shrinkWrap,
+                                      ),
+                                      onPressed: () => AppointmentService
+                                          .instance
+                                          .clearNotifications(me),
+                                      child: Text(
+                                        'Clear All',
+                                        style: GoogleFonts.dmSans(
+                                          color: AppTheme.goldPrimary,
+                                          fontSize: 11.5,
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                      ),
+                                    ),
+                            ),
+                            const SizedBox(width: 4),
+                            GestureDetector(
+                              onTap: () {
+                                HapticFeedback.lightImpact();
+                                Navigator.pop(ctx);
+                              },
+                              child: Container(
+                                width: 32,
+                                height: 32,
+                                decoration: BoxDecoration(
+                                  color: surface,
+                                  borderRadius: BorderRadius.circular(10),
+                                  border: Border.all(color: bdr),
+                                ),
+                                child: const Icon(
+                                  Icons.close_rounded,
+                                  color: AppTheme.goldPrimary,
+                                  size: 16,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 12),
+
+                        // ── Body: empty state or notification list ──
+                        Expanded(
+                          child: AnimatedBuilder(
+                            animation: AppointmentService.instance,
+                            builder: (_, __) {
+                              AppointmentService.instance.markAllRead(me);
+                              final list = AppointmentService.instance
+                                  .notificationsFor(me);
+                              if (list.isEmpty) {
+                                return Center(
+                                  child: Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(
+                                        Icons.notifications_off_rounded,
+                                        size: 48,
+                                        color: txtMuted.withOpacity(0.3),
+                                      ),
+                                      const SizedBox(height: 12),
+                                      Text(
+                                        'No notifications yet',
+                                        style: GoogleFonts.dmSans(
+                                          color: txtMuted,
+                                          fontSize: 14,
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                );
+                              }
+                              return ListView(
+                                physics: const BouncingScrollPhysics(),
+                                children: [
+                                  for (final n in list)
+                                    GestureDetector(
+                                      onTap: () {
+                                        Navigator.pop(ctx);
+                                        setState(() => _idx = 2); // Calendar
+                                      },
+                                      child: _notifItem(
+                                        _notifEmoji(n.type),
+                                        n.title,
+                                        n.body,
+                                        _timeAgo(n.time),
+                                      ),
+                                    ),
+                                ],
+                              );
+                            },
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
                 ),
               ),
             ),
-            const SizedBox(height: 16),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text(
-                  'Notifications',
-                  style: GoogleFonts.dmSans(
-                    fontSize: 20,
-                    fontWeight: FontWeight.w800,
-                    color: txt,
-                  ),
-                ),
-                if (_notifCount > 0)
-                  TextButton(
-                    onPressed: () {
-                      setState(() => _notifCount = 0);
-                      Navigator.pop(context);
-                    },
-                    child: Text(
-                      'Clear All',
-                      style: GoogleFonts.dmSans(
-                        color: AppTheme.goldPrimary,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            _notifCount == 0
-                ? Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 32),
-                    child: Center(
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            Icons.notifications_off_rounded,
-                            size: 48,
-                            color: txtMuted.withOpacity(0.3),
-                          ),
-                          const SizedBox(height: 12),
-                          Text(
-                            'No notifications yet',
-                            style: GoogleFonts.dmSans(
-                              color: txtMuted,
-                              fontSize: 14,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  )
-                : Column(
-                    children: [
-                      _notifItem(
-                        '🎉',
-                        'Welcome to Smile Art!',
-                        'Start your journey to a perfect smile.',
-                        '2m ago',
-                      ),
-                      _notifItem(
-                        '📅',
-                        'Appointment Reminder',
-                        'Your next checkup is in 3 days.',
-                        '1h ago',
-                      ),
-                      _notifItem(
-                        '💡',
-                        'Dental Tip',
-                        'Brush twice daily for 2 minutes.',
-                        '5h ago',
-                      ),
-                    ],
-                  ),
-          ],
-        ),
+          ),
+        );
+      },
+      transitionBuilder: (ctx, anim, _, child) => SlideTransition(
+        position: Tween<Offset>(
+          begin: const Offset(1, 0),
+          end: Offset.zero,
+        ).animate(CurvedAnimation(parent: anim, curve: Curves.easeOutCubic)),
+        child: child,
       ),
     );
+  }
+
+  String _notifEmoji(String type) {
+    switch (type) {
+      case 'confirmed':
+        return '✅';
+      case 'declined':
+        return '❌';
+      case 'refunded':
+        return '💸';
+      case 'refund_failed':
+        return '⚠️';
+      case 'completed':
+        return '🦷';
+      default:
+        return '📨';
+    }
+  }
+
+  String _timeAgo(DateTime t) {
+    final d = DateTime.now().difference(t);
+    if (d.inMinutes < 1) return 'Just now';
+    if (d.inMinutes < 60) return '${d.inMinutes}m ago';
+    if (d.inHours < 24) return '${d.inHours}h ago';
+    return '${d.inDays}d ago';
   }
 
   // ── NOTIFICATION ITEM: Individual notification row. ──
   Widget _notifItem(String emoji, String title, String desc, String time) =>
       Container(
-        margin: const EdgeInsets.only(bottom: 10),
-        padding: const EdgeInsets.all(14),
+        margin: const EdgeInsets.only(bottom: 8),
+        padding: const EdgeInsets.fromLTRB(12, 11, 12, 11),
         decoration: BoxDecoration(
           color: surface,
           borderRadius: BorderRadius.circular(14),
           border: Border.all(color: bdr),
         ),
         child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(emoji, style: const TextStyle(fontSize: 20)),
-            const SizedBox(width: 12),
+            Padding(
+              padding: const EdgeInsets.only(top: 1),
+              child: Text(emoji, style: const TextStyle(fontSize: 16)),
+            ),
+            const SizedBox(width: 10),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    title,
-                    style: GoogleFonts.dmSans(
-                      color: txt,
-                      fontWeight: FontWeight.w800,
-                      fontSize: 14,
-                    ),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        child: Text(
+                          title,
+                          style: GoogleFonts.dmSans(
+                            color: txt,
+                            fontWeight: FontWeight.w800,
+                            fontSize: 12,
+                            height: 1.25,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      Text(
+                        time,
+                        style: GoogleFonts.dmSans(
+                          color: txtMuted,
+                          fontSize: 9.5,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
                   ),
+                  const SizedBox(height: 3),
                   Text(
                     desc,
                     style: GoogleFonts.dmSans(
                       color: txtMuted,
-                      fontSize: 12,
+                      fontSize: 10.5,
                       fontWeight: FontWeight.w500,
+                      height: 1.35,
                     ),
                   ),
                 ],
               ),
             ),
-            Text(
-              time,
-              style: GoogleFonts.dmSans(color: txtMuted, fontSize: 11),
-            ),
           ],
         ),
       );
 
-  // ── BOTTOM NAVIGATION BAR ──
+  // ── BOTTOM NAVIGATION BAR: floating pill with a sliding gradient indicator ──
   Widget _bottomNav() {
-    final items = [
+    const items = <List<dynamic>>[
       [Icons.home_rounded, Icons.home_outlined, 'Home'],
       [Icons.medical_services_rounded, Icons.medical_services_outlined, 'Book'],
       [Icons.calendar_month_rounded, Icons.calendar_month_outlined, 'Calendar'],
       [Icons.person_rounded, Icons.person_outline_rounded, 'Profile'],
     ];
+
     return SafeArea(
+      top: false,
       child: Container(
-        height: 70,
-        margin: const EdgeInsets.fromLTRB(16, 0, 16, 20),
-        padding: const EdgeInsets.symmetric(horizontal: 8),
+        height: 72,
+        margin: const EdgeInsets.fromLTRB(16, 0, 16, 14),
+        padding: const EdgeInsets.all(6),
         decoration: BoxDecoration(
           color: cardBg,
-          borderRadius: BorderRadius.circular(30),
-          border: Border.all(color: bdr),
+          borderRadius: BorderRadius.circular(36),
+          border: Border.all(color: _svcTeal.withOpacity(isDark ? 0.22 : 0.16)),
           boxShadow: [
             BoxShadow(
-              color: Colors.black.withOpacity(0.1),
-              blurRadius: 20,
-              offset: const Offset(0, -5),
+              color: _svcTeal.withOpacity(isDark ? 0.18 : 0.16),
+              blurRadius: 28,
+              spreadRadius: -4,
+              offset: const Offset(0, 10),
+            ),
+            BoxShadow(
+              color: Colors.black.withOpacity(isDark ? 0.35 : 0.06),
+              blurRadius: 12,
+              offset: const Offset(0, 4),
             ),
           ],
         ),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.spaceAround,
-          crossAxisAlignment: CrossAxisAlignment.center,
-          children: List.generate(items.length, (i) {
-            final sel = _idx == i;
-            return GestureDetector(
-              onTap: () {
-                HapticFeedback.selectionClick();
-                setState(() {
-                  _idx = i;
-                  _isSearchActive = false; // Hide search if tab is changed
-                });
-              },
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 220),
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 14,
-                  vertical: 8,
-                ),
-                decoration: BoxDecoration(
-                  color: sel
-                      ? AppTheme.goldPrimary.withOpacity(0.12)
-                      : Colors.transparent,
-                  borderRadius: BorderRadius.circular(16),
-                ),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      sel ? items[i][0] as IconData : items[i][1] as IconData,
-                      color: sel ? AppTheme.goldPrimary : txtMuted,
-                      size: 22,
+        child: LayoutBuilder(
+          builder: (context, c) {
+            final double tabW = c.maxWidth / items.length;
+            return Stack(
+              children: [
+                // ── Sliding gradient indicator (glides to the selected tab) ──
+                AnimatedPositioned(
+                  duration: const Duration(milliseconds: 800),
+                  curve: Curves.easeOutCubic,
+                  left: _idx * tabW,
+                  top: 0,
+                  bottom: 0,
+                  width: tabW,
+                  child: Container(
+                    decoration: BoxDecoration(
+                      gradient: _svcGradient,
+                      borderRadius: BorderRadius.circular(30),
+                      boxShadow: [
+                        BoxShadow(
+                          color: _svcTeal.withOpacity(0.45),
+                          blurRadius: 16,
+                          offset: const Offset(0, 6),
+                        ),
+                      ],
                     ),
-                    const SizedBox(height: 4),
-                    Text(
-                      items[i][2] as String,
-                      style: GoogleFonts.dmSans(
-                        color: sel ? AppTheme.goldPrimary : txtMuted,
-                        fontSize: 11,
-                        fontWeight: sel ? FontWeight.w800 : FontWeight.w600,
+                  ),
+                ),
+
+                // ── Tabs ──
+                Row(
+                  children: List.generate(items.length, (i) {
+                    final bool sel = _idx == i;
+                    return Expanded(
+                      child: GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: () {
+                          if (_idx == i) return;
+                          HapticFeedback.selectionClick();
+                          setState(() {
+                            _idx = i;
+                            _isSearchActive = false;
+                          });
+                        },
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            // icon pops up with a little bounce when selected
+                            AnimatedScale(
+                              scale: sel ? 1.18 : 1.0,
+                              duration: const Duration(milliseconds: 600),
+                              curve: Curves.easeOutBack,
+                              child: AnimatedSlide(
+                                offset: sel
+                                    ? const Offset(0, -0.04)
+                                    : Offset.zero,
+                                duration: const Duration(milliseconds: 300),
+                                curve: Curves.easeOut,
+                                child: AnimatedSwitcher(
+                                  duration: const Duration(milliseconds: 400),
+                                  transitionBuilder: (child, anim) =>
+                                      ScaleTransition(
+                                        scale: anim,
+                                        child: FadeTransition(
+                                          opacity: anim,
+                                          child: child,
+                                        ),
+                                      ),
+                                  child: Icon(
+                                    sel
+                                        ? items[i][0] as IconData
+                                        : items[i][1] as IconData,
+                                    key: ValueKey<bool>(sel),
+                                    size: 23,
+                                    color: sel ? Colors.white : txtMuted,
+                                  ),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            AnimatedDefaultTextStyle(
+                              duration: const Duration(milliseconds: 500),
+                              curve: Curves.easeOut,
+                              style: GoogleFonts.dmSans(
+                                color: sel ? Colors.white : txtMuted,
+                                fontSize: 11,
+                                fontWeight: sel
+                                    ? FontWeight.w800
+                                    : FontWeight.w600,
+                                letterSpacing: sel ? 0.3 : 0,
+                              ),
+                              child: Text(
+                                items[i][2] as String,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
-                    ),
-                  ],
+                    );
+                  }),
                 ),
-              ),
+              ],
             );
-          }),
+          },
         ),
       ),
     );
@@ -2556,7 +2787,7 @@ class _DashboardScreenState extends State<DashboardScreen>
   Widget _drawer() => Drawer(
     backgroundColor: cardBg,
     shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.horizontal(left: Radius.circular(28)),
+      borderRadius: BorderRadius.horizontal(right: Radius.circular(28)),
     ),
     child: Column(
       children: [
@@ -2690,7 +2921,7 @@ class _DashboardScreenState extends State<DashboardScreen>
     children: [
       Container(
         width: 4,
-        height: 18,
+        height: 16,
         decoration: BoxDecoration(
           gradient: goldGradient,
           borderRadius: BorderRadius.circular(2),
@@ -2701,7 +2932,7 @@ class _DashboardScreenState extends State<DashboardScreen>
         t,
         style: GoogleFonts.dmSans(
           color: txt,
-          fontSize: 18,
+          fontSize: 15,
           fontWeight: FontWeight.w900,
         ),
       ),

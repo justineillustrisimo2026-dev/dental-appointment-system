@@ -1,18 +1,28 @@
 // ignore_for_file: deprecated_member_use
 
+import 'dart:async';
 import 'dart:math';
+
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:intl/intl.dart';
+import 'package:gal/gal.dart';
+import 'package:image_picker/image_picker.dart';
 
 import 'app_theme.dart';
 import 'ui_helpers.dart';
 
 // ══════════════════════════════════════════════════════════════════════════
-// DOWN PAYMENT SETTINGS & MODELS
+// DOWN PAYMENT SETTINGS  (manual GCash — staff verify every payment)
 // ══════════════════════════════════════════════════════════════════════════
-const double kDownPaymentRate = 0.20; // 20% down payment
+const double kDownPaymentRate = 0.30; // 30% down payment
 const int kMinDownPayment = 100; // minimum down payment in pesos
+
+/// How long the patient has to send proof after opening the payment sheet.
+const Duration kProofWindow = Duration(minutes: 15);
+
+// ── CLINIC GCASH QR ── add this image to assets/ and pubspec.yaml ──
+const String kGcashQrAsset = 'assets/gcashqr.jpg';
 
 class PayMethod {
   final String id, name, hint;
@@ -20,207 +30,269 @@ class PayMethod {
   const PayMethod(this.id, this.name, this.hint, this.icon);
 }
 
+// GCash is the only payment method.
 const List<PayMethod> kPayMethods = <PayMethod>[
   PayMethod(
     "gcash",
     "GCash",
-    "Pay with your GCash wallet",
+    "Send the down payment, then upload your receipt",
     Icons.account_balance_wallet_rounded,
-  ),
-  PayMethod(
-    "maya",
-    "Maya",
-    "Pay with your Maya wallet",
-    Icons.account_balance_wallet_outlined,
-  ),
-  PayMethod(
-    "card",
-    "Credit / Debit Card",
-    "Visa, Mastercard",
-    Icons.credit_card_rounded,
   ),
 ];
 
 // ══════════════════════════════════════════════════════════════════════════
-// PAYMENT GATEWAY
-// Single integration point. Replace the body of `charge` with a real call
-// (e.g. PayMongo / Xendit / Maya Business) made through YOUR backend, which
-// holds the secret key and returns the payment reference / status.
-// ══════════════════════════════════════════════════════════════════════════
-class PaymentGateway {
-  static Future<Map<String, dynamic>> charge({
-    required String methodId,
-    required String methodName,
-    required int amount,
-    required String payer,
-    required String service,
-  }) async {
-    await Future<void>.delayed(const Duration(seconds: 2));
-    final DateTime now = DateTime.now();
-    return <String, dynamic>{
-      'status': 'paid',
-      'ref':
-          'DP-${DateFormat('yyMMdd').format(now)}-${100000 + Random().nextInt(900000)}',
-      'method': methodName,
-      'amount': amount,
-      'paidAt': now,
-    };
-  }
-}
-
-// ── Input formatters / validators for card entry ──
-class _GroupFmt extends TextInputFormatter {
-  final List<int> groups;
-  final String sep;
-  const _GroupFmt(this.groups, this.sep);
-  @override
-  TextEditingValue formatEditUpdate(TextEditingValue o, TextEditingValue n) {
-    final String d = n.text.replaceAll(RegExp(r'\D'), '');
-    final StringBuffer b = StringBuffer();
-    int i = 0;
-    for (final int len in groups) {
-      if (i >= d.length) break;
-      if (i > 0) b.write(sep);
-      b.write(d.substring(i, min(i + len, d.length)));
-      i += len;
-    }
-    final String s = b.toString();
-    return TextEditingValue(
-      text: s,
-      selection: TextSelection.collapsed(offset: s.length),
-    );
-  }
-}
-
-bool _luhn(String n) {
-  if (n.length != 16) return false;
-  int sum = 0;
-  for (int i = 0; i < n.length; i++) {
-    int d = int.parse(n[n.length - 1 - i]);
-    if (i.isOdd) {
-      d *= 2;
-      if (d > 9) d -= 9;
-    }
-    sum += d;
-  }
-  return sum % 10 == 0;
-}
-
-bool _expOk(String s) {
-  final List<String> p = s.split('/');
-  if (p.length != 2 || p[1].length != 2) return false;
-  final int? m = int.tryParse(p[0]), y = int.tryParse(p[1]);
-  if (m == null || y == null || m < 1 || m > 12) return false;
-  return DateTime(2000 + y, m + 1).isAfter(DateTime.now());
-}
-
-// ══════════════════════════════════════════════════════════════════════════
-// PAYMENT BOTTOM SHEET (details -> OTP for e-wallets -> processing -> result)
-// Pops with the receipt map on success, or null if cancelled.
+// PAYMENT SHEET (manual GCash)
+//   1. shows the clinic's GCash QR / number, the exact amount and a code
+//   2. patient pays in their own GCash app
+//   3. patient enters the GCash reference number + uploads the receipt
+//   4. booking goes to staff as "verifying" (slot is held meanwhile)
+// Pops with the receipt map when proof is submitted, or null if closed /
+// the 15 minutes ran out.
 // ══════════════════════════════════════════════════════════════════════════
 class PaymentSheet extends StatefulWidget {
   final PayMethod method;
   final int amount;
-  final String service, payer;
+  final String service, serviceId, payer, contact;
   final bool dk;
+
+  /// GCash reference numbers already used by other bookings (digits only).
+  final Set<String> usedRefs;
+
+  /// Returns false if the chosen time slot was taken while the patient paid.
+  final bool Function()? slotStillFree;
+
   const PaymentSheet({
     required this.method,
     required this.amount,
     required this.service,
+    required this.serviceId,
     required this.payer,
+    required this.contact,
     required this.dk,
+    this.usedRefs = const <String>{},
+    this.slotStillFree,
   });
+
   @override
   State<PaymentSheet> createState() => _PaymentSheetState();
 }
 
 class _PaymentSheetState extends State<PaymentSheet> {
-  int _stage = 0; // 0 details, 1 OTP, 2 processing
-  String? _otp, _err;
-  int _tries = 0;
-  final TextEditingController _mobile = TextEditingController(),
-      _code = TextEditingController(),
-      _card = TextEditingController(),
-      _exp = TextEditingController(),
-      _cvv = TextEditingController(),
-      _holder = TextEditingController();
+  final TextEditingController _refCtrl = TextEditingController();
+  final ImagePicker _picker = ImagePicker();
+  late final String _code = 'SA-${10000 + Random().nextInt(90000)}';
 
-  bool get _isCard => widget.method.id == 'card';
-  bool get _formOk => _isCard
-      ? _luhn(_card.text.replaceAll(' ', '')) &&
-            _expOk(_exp.text) &&
-            _cvv.text.length == 3 &&
-            _holder.text.trim().length > 2
-      : _mobile.text.length == 11 && _mobile.text.startsWith('09');
-  bool get _ready =>
-      _stage == 0 ? _formOk : _stage == 1 && _code.text.length == 6;
+  late DateTime _deadline = DateTime.now().add(kProofWindow);
+  Timer? _tick;
+  Duration _left = kProofWindow;
+  Uint8List? _proof;
+  String? _err;
+
+  bool get _expired => _left <= Duration.zero;
+
+  @override
+  void initState() {
+    super.initState();
+    _tick = Timer.periodic(const Duration(seconds: 1), (_) => _update());
+  }
 
   @override
   void dispose() {
-    for (final TextEditingController c in <TextEditingController>[
-      _mobile,
-      _code,
-      _card,
-      _exp,
-      _cvv,
-      _holder,
-    ]) {
-      c.dispose();
-    }
+    _tick?.cancel();
+    _refCtrl.dispose();
     super.dispose();
   }
 
-  Future<void> _pay() async {
+  void _update() {
+    final Duration left = _deadline.difference(DateTime.now());
+    if (!mounted) return;
+    setState(() => _left = left < Duration.zero ? Duration.zero : left);
+  }
+
+  void _restart() {
+    HapticFeedback.selectionClick();
     setState(() {
-      _stage = 2;
+      _deadline = DateTime.now().add(kProofWindow);
+      _left = kProofWindow;
       _err = null;
     });
+  }
+
+  String get _mmss {
+    final int m = _left.inMinutes, s = _left.inSeconds % 60;
+    return '${m.toString().padLeft(2, '0')}:${s.toString().padLeft(2, '0')}';
+  }
+
+  String get _digits => _refCtrl.text.replaceAll(RegExp(r'\D'), '');
+  bool get _refOk => _digits.length >= 10 && _digits.length <= 16;
+  bool get _canSubmit => !_expired && _refOk && _proof != null;
+
+  bool _saving = false;
+  String? _saveMsg; // shown inside the sheet (snackbars hide behind it)
+  bool _saveOk = false;
+
+  Future<void> _saveQr() async {
+    if (_saving) return;
+    setState(() {
+      _saving = true;
+      _saveMsg = null;
+    });
+    bool ok = false;
+    String msg = '';
     try {
-      final Map<String, dynamic> r = await PaymentGateway.charge(
-        methodId: widget.method.id,
-        methodName: widget.method.name,
-        amount: widget.amount,
-        payer: widget.payer,
-        service: widget.service,
+      final ByteData d = await rootBundle.load(kGcashQrAsset);
+      if (!await Gal.hasAccess()) {
+        if (!await Gal.requestAccess()) {
+          throw 'Photo access was denied. Allow it in Settings > Apps > Smile Art > Permissions.';
+        }
+      }
+      await Gal.putImageBytes(d.buffer.asUint8List());
+      ok = true;
+      msg = 'Saved! Open GCash > Scan QR > Upload from gallery.';
+      HapticFeedback.selectionClick();
+    } on GalException catch (e) {
+      msg = 'Could not save: ${e.type.message}';
+    } on FlutterError {
+      msg =
+          'QR image not found. Add assets/gcashqr.jpg and list it in pubspec.yaml.';
+    } catch (e) {
+      msg = 'Could not save: $e';
+    }
+    if (!mounted) return;
+    setState(() {
+      _saving = false;
+      _saveOk = ok;
+      _saveMsg = msg;
+    });
+  }
+
+  Future<void> _pickProof() async {
+    try {
+      final XFile? f = await _picker.pickImage(
+        source: ImageSource.gallery,
+        imageQuality: 75,
+        maxWidth: 1400,
       );
+      if (f == null) return;
+      final Uint8List b = await f.readAsBytes();
       if (!mounted) return;
-      HapticFeedback.mediumImpact();
-      Navigator.pop(context, r);
+      setState(() {
+        _proof = b;
+        _err = null;
+      });
     } catch (_) {
-      if (mounted)
-        setState(() {
-          _stage = 0;
-          _err = "Payment failed. You were not charged. Please try again.";
-        });
+      if (mounted) {
+        setState(
+          () => _err = "Could not open your photos. Please allow photo access.",
+        );
+      }
     }
   }
 
-  void _onAction() {
-    HapticFeedback.mediumImpact();
-    if (_stage == 0 && !_isCard) {
-      // Send a one-time code to the wallet's registered number.
-      // In production the gateway sends this by SMS / app approval.
-      _otp = (100000 + Random().nextInt(900000)).toString();
-      _tries = 0;
-      _code.clear();
-      setState(() {
-        _stage = 1;
-        _err = null;
-      });
-    } else if (_stage == 1) {
-      if (_code.text == _otp) {
-        _pay();
-      } else if (++_tries >= 3) {
-        setState(() {
-          _stage = 0;
-          _err = "Too many incorrect codes. Please start again.";
-        });
-      } else {
-        setState(() => _err = "Incorrect code. ${3 - _tries} attempt(s) left.");
-      }
-    } else {
-      _pay();
+  void _submit() {
+    if (_expired) return;
+    if (!_refOk) {
+      setState(
+        () => _err = "Enter the reference number from your GCash receipt.",
+      );
+      return;
     }
+    if (_proof == null) {
+      setState(() => _err = "Upload a screenshot of your GCash receipt.");
+      return;
+    }
+    if (widget.usedRefs.contains(_digits)) {
+      setState(
+        () => _err =
+            "This reference number was already used for another booking.",
+      );
+      return;
+    }
+    if (widget.slotStillFree != null && !widget.slotStillFree!()) {
+      setState(
+        () => _err =
+            "Sorry, this time slot was just taken by another patient. If you already sent the payment, please contact the clinic with your reference number.",
+      );
+      return;
+    }
+    HapticFeedback.mediumImpact();
+    Navigator.pop(context, <String, dynamic>{
+      'status': 'verifying',
+      'ref': _digits,
+      'paymentId': null,
+      'checkoutId': null,
+      'method': widget.method.name,
+      'amount': widget.amount,
+      'paidAt': DateTime.now(),
+      'proof': _proof,
+      'code': _code,
+    });
+  }
+
+  // ── small UI helpers ──
+  Widget _card(Widget child, {Color? border, EdgeInsets? pad}) => Container(
+    width: double.infinity,
+    padding: pad ?? const EdgeInsets.all(14),
+    decoration: boxDec(
+      c: AppTheme.innerSurface(widget.dk),
+      r: 16,
+      b: border ?? AppTheme.bdr(widget.dk),
+    ),
+    child: child,
+  );
+
+  Widget _stepRow(int n, String text) {
+    final Color ink = AppTheme.txt(widget.dk);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Container(
+            width: 20,
+            height: 20,
+            margin: const EdgeInsets.only(top: 1),
+            decoration: boxDec(
+              g: AppTheme.goldGradient,
+              shape: BoxShape.circle,
+            ),
+            child: Center(
+              child: Text("$n", style: tStyle(10.5, 9, c: Colors.white)),
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(text, style: tStyle(11.5, 6, c: ink, h: 1.4)),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _qr() {
+    final Color muted = AppTheme.txtMuted(widget.dk);
+    return Container(
+      width: 170,
+      height: 170,
+      padding: const EdgeInsets.all(8),
+      decoration: boxDec(c: Colors.white, r: 16, b: AppTheme.bdr(widget.dk)),
+      child: Image.asset(
+        kGcashQrAsset,
+        fit: BoxFit.contain,
+        errorBuilder: (BuildContext c, Object e, StackTrace? s) => Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: <Widget>[
+            Icon(Icons.qr_code_2_rounded, size: 64, color: muted),
+            const SizedBox(height: 6),
+            Text(
+              "Add assets/gcashqr.jpg",
+              textAlign: TextAlign.center,
+              style: tStyle(10.5, 6, c: Colors.black54),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   @override
@@ -229,40 +301,52 @@ class _PaymentSheetState extends State<PaymentSheet> {
     final Color ink = AppTheme.txt(dk),
         muted = AppTheme.txtMuted(dk),
         bdr = AppTheme.bdr(dk);
-    final List<TextInputFormatter> digits = <TextInputFormatter>[
-      FilteringTextInputFormatter.digitsOnly,
-    ];
-    final bool busy = _stage == 2;
+    final double frac = (_left.inSeconds / kProofWindow.inSeconds).clamp(
+      0.0,
+      1.0,
+    );
+    final bool urgent = _left.inSeconds <= 60;
+    final Color timerColor = urgent ? Colors.redAccent.shade200 : kGold;
 
     return PopScope(
-      canPop: !busy,
+      canPop: true,
       child: Container(
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.of(context).size.height * 0.94,
+        ),
         decoration: BoxDecoration(
           color: AppTheme.cardBg(dk),
           borderRadius: const BorderRadius.vertical(top: Radius.circular(30)),
         ),
         padding: EdgeInsets.fromLTRB(
-          24,
-          16,
-          24,
-          MediaQuery.of(context).viewInsets.bottom + 24,
+          20,
+          14,
+          20,
+          MediaQuery.of(context).viewInsets.bottom + 18,
         ),
         child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
-              Container(width: 40, height: 4, decoration: boxDec(c: bdr, r: 2)),
-              const SizedBox(height: 18),
+              Center(
+                child: Container(
+                  width: 40,
+                  height: 4,
+                  decoration: boxDec(c: bdr, r: 2),
+                ),
+              ),
+              const SizedBox(height: 16),
               Row(
                 children: <Widget>[
                   Container(
-                    width: 46,
-                    height: 46,
+                    width: 44,
+                    height: 44,
                     decoration: boxDec(g: AppTheme.goldGradient, r: 14),
                     child: Icon(
                       widget.method.icon,
                       color: Colors.white,
-                      size: 24,
+                      size: 23,
                     ),
                   ),
                   const SizedBox(width: 12),
@@ -270,191 +354,343 @@ class _PaymentSheetState extends State<PaymentSheet> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: <Widget>[
+                        Text("Pay with GCash", style: tStyle(16.5, 9, c: ink)),
                         Text(
-                          "Pay with ${widget.method.name}",
-                          style: tStyle(17, 8, c: ink),
+                          widget.service,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: tStyle(11.5, 6, c: muted),
                         ),
-                        Text(widget.service, style: tStyle(12, 6, c: muted)),
                       ],
                     ),
                   ),
-                  if (!busy)
-                    GestureDetector(
-                      onTap: () => Navigator.pop(context),
-                      child: Icon(Icons.close_rounded, color: muted),
-                    ),
+                  GestureDetector(
+                    onTap: () => Navigator.pop(context),
+                    child: Icon(Icons.close_rounded, color: muted),
+                  ),
                 ],
               ),
-              const SizedBox(height: 18),
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(16),
-                decoration: boxDec(c: AppTheme.innerSurface(dk), r: 16, b: bdr),
-                child: Column(
-                  children: <Widget>[
-                    Text(
-                      "DOWN PAYMENT",
-                      style: tStyle(10.5, 9, c: kGold, ls: 1.1),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(peso(widget.amount), style: tStyle(30, 9, c: ink)),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 18),
-              if (busy)
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 36),
-                  child: Column(
+              const SizedBox(height: 14),
+
+              if (_expired)
+                _card(
+                  Column(
                     children: <Widget>[
-                      const CircularProgressIndicator(color: kGold),
-                      const SizedBox(height: 18),
-                      Text(
-                        "Processing your payment...",
-                        style: tStyle(14, 7, c: ink),
+                      Icon(
+                        Icons.timer_off_rounded,
+                        size: 40,
+                        color: Colors.redAccent.shade200,
                       ),
-                      const SizedBox(height: 4),
+                      const SizedBox(height: 10),
+                      Text("Time's up", style: tStyle(16, 9, c: ink)),
+                      const SizedBox(height: 6),
                       Text(
-                        "Please don't close this screen.",
-                        style: tStyle(12, 5, c: muted),
+                        "You have ${kProofWindow.inMinutes} minutes to send your proof, and that time ran out. If you already paid, tap Start again and send your proof right away.",
+                        textAlign: TextAlign.center,
+                        style: tStyle(12, 5, c: muted, h: 1.5),
+                      ),
+                      const SizedBox(height: 14),
+                      goldBtn(
+                        "Start again",
+                        _restart,
+                        icon: Icons.refresh_rounded,
+                        h: 50,
+                        r: 14,
+                        fs: 14,
                       ),
                     ],
                   ),
                 )
               else ...<Widget>[
-                if (_stage == 0 && _isCard) ...<Widget>[
-                  inputField(
-                    dk,
-                    "Card Number",
-                    Icons.credit_card_rounded,
-                    _card,
-                    kb: TextInputType.number,
-                    f: <TextInputFormatter>[
-                      const _GroupFmt(<int>[4, 4, 4, 4], ' '),
-                    ],
-                    hint: "0000 0000 0000 0000",
-                    onChanged: () => setState(() {}),
-                  ),
-                  Row(
+                // ── countdown ──
+                _card(
+                  Column(
                     children: <Widget>[
-                      Expanded(
-                        child: inputField(
-                          dk,
-                          "Expiry (MM/YY)",
-                          Icons.event_rounded,
-                          _exp,
-                          kb: TextInputType.number,
-                          f: <TextInputFormatter>[
-                            const _GroupFmt(<int>[2, 2], '/'),
-                          ],
-                          onChanged: () => setState(() {}),
+                      Row(
+                        children: <Widget>[
+                          Icon(
+                            Icons.timer_outlined,
+                            size: 18,
+                            color: timerColor,
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              "Send your proof within",
+                              style: tStyle(12, 7, c: ink),
+                            ),
+                          ),
+                          Text(_mmss, style: tStyle(17, 9, c: timerColor)),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(4),
+                        child: LinearProgressIndicator(
+                          value: frac,
+                          minHeight: 5,
+                          backgroundColor: bdr,
+                          valueColor: AlwaysStoppedAnimation<Color>(timerColor),
                         ),
                       ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: inputField(
-                          dk,
-                          "CVV",
-                          Icons.lock_outline_rounded,
-                          _cvv,
-                          kb: TextInputType.number,
-                          obscure: true,
-                          f: <TextInputFormatter>[
-                            ...digits,
-                            LengthLimitingTextInputFormatter(3),
-                          ],
-                          onChanged: () => setState(() {}),
+                    ],
+                  ),
+                  border: urgent ? Colors.redAccent.shade200 : null,
+                ),
+                const SizedBox(height: 12),
+
+                // ── amount ──
+                _card(
+                  Column(
+                    children: <Widget>[
+                      Text(
+                        "DOWN PAYMENT (${(kDownPaymentRate * 100).round()}%)",
+                        style: tStyle(10.5, 9, c: kGold, ls: 1.1),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(peso(widget.amount), style: tStyle(30, 9, c: ink)),
+                      const SizedBox(height: 2),
+                      Text(
+                        "Send exactly this amount",
+                        style: tStyle(11, 6, c: muted),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 12),
+
+                // ── how to pay ──
+                _card(
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      Text("How to pay", style: tStyle(13, 9, c: ink)),
+                      const SizedBox(height: 10),
+                      _stepRow(1, "Tap Save QR to photos below."),
+                      _stepRow(
+                        2,
+                        "Open GCash, tap Scan QR, then Upload from gallery and choose the saved QR.",
+                      ),
+                      _stepRow(3, "Send exactly ${peso(widget.amount)}."),
+                      _stepRow(
+                        4,
+                        "Come back here, enter the reference number and upload your receipt.",
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 12),
+
+                // ── clinic QR ──
+                _card(
+                  Column(
+                    children: <Widget>[
+                      Center(child: _qr()),
+                      const SizedBox(height: 14),
+                      GestureDetector(
+                        onTap: _saveQr,
+                        child: Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.symmetric(vertical: 13),
+                          decoration: boxDec(c: kGold.withOpacity(0.1), r: 12),
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: <Widget>[
+                              _saving
+                                  ? const SizedBox(
+                                      width: 16,
+                                      height: 16,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                        color: kGold,
+                                      ),
+                                    )
+                                  : const Icon(
+                                      Icons.download_rounded,
+                                      size: 18,
+                                      color: kGold,
+                                    ),
+                              const SizedBox(width: 8),
+                              Text(
+                                "Save QR to photos",
+                                style: tStyle(12.5, 8, c: kGold),
+                              ),
+                            ],
+                          ),
                         ),
                       ),
+                      if (_saveMsg != null)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 10),
+                          child: Text(
+                            _saveMsg!,
+                            textAlign: TextAlign.center,
+                            style: tStyle(
+                              11,
+                              7,
+                              c: _saveOk ? kGold : Colors.redAccent.shade200,
+                              h: 1.4,
+                            ),
+                          ),
+                        ),
                     ],
                   ),
-                  inputField(
-                    dk,
-                    "Name on Card",
-                    Icons.person_outline_rounded,
-                    _holder,
-                    f: <TextInputFormatter>[
-                      FilteringTextInputFormatter.allow(
-                        RegExp(r'[a-zA-Z\s\-\.]'),
+                ),
+                const SizedBox(height: 14),
+
+                // ── proof ──
+                Text("Your proof of payment", style: tStyle(13, 9, c: ink)),
+                const SizedBox(height: 8),
+                Container(
+                  padding: const EdgeInsets.fromLTRB(12, 2, 10, 2),
+                  decoration: boxDec(
+                    c: AppTheme.innerSurface(dk),
+                    r: 14,
+                    b: bdr,
+                  ),
+                  child: Row(
+                    children: <Widget>[
+                      const Icon(
+                        Icons.confirmation_number_outlined,
+                        size: 18,
+                        color: kGold,
                       ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: TextField(
+                          controller: _refCtrl,
+                          keyboardType: TextInputType.number,
+                          onChanged: (_) => setState(() => _err = null),
+                          inputFormatters: <TextInputFormatter>[
+                            FilteringTextInputFormatter.allow(
+                              RegExp(r'[0-9 ]'),
+                            ),
+                            LengthLimitingTextInputFormatter(20),
+                          ],
+                          style: tStyle(13, 7, c: ink),
+                          decoration: InputDecoration(
+                            hintText: "GCash reference number",
+                            hintStyle: tStyle(12, 4, c: muted),
+                            border: InputBorder.none,
+                            isDense: true,
+                            contentPadding: const EdgeInsets.symmetric(
+                              vertical: 12,
+                            ),
+                          ),
+                        ),
+                      ),
+                      if (_refOk)
+                        const Icon(
+                          Icons.check_circle_rounded,
+                          size: 18,
+                          color: kGold,
+                        ),
                     ],
-                    onChanged: () => setState(() {}),
                   ),
-                ],
-                if (_stage == 0 && !_isCard)
-                  inputField(
-                    dk,
-                    "${widget.method.name} Mobile Number",
-                    Icons.phone_outlined,
-                    _mobile,
-                    kb: TextInputType.phone,
-                    hint: "e.g., 09123456789",
-                    f: <TextInputFormatter>[
-                      ...digits,
-                      LengthLimitingTextInputFormatter(11),
-                    ],
-                    onChanged: () => setState(() {}),
+                ),
+                const SizedBox(height: 10),
+                GestureDetector(
+                  onTap: _pickProof,
+                  child: Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(12),
+                    decoration: boxDec(
+                      c: AppTheme.innerSurface(dk),
+                      r: 14,
+                      b: _proof != null ? kGold : bdr,
+                      bw: _proof != null ? 1.5 : 1,
+                    ),
+                    child: _proof == null
+                        ? Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: <Widget>[
+                              const Icon(
+                                Icons.upload_file_rounded,
+                                size: 20,
+                                color: kGold,
+                              ),
+                              const SizedBox(width: 8),
+                              Text(
+                                "Upload receipt screenshot",
+                                style: tStyle(12.5, 8, c: kGold),
+                              ),
+                            ],
+                          )
+                        : Row(
+                            children: <Widget>[
+                              ClipRRect(
+                                borderRadius: BorderRadius.circular(10),
+                                child: Image.memory(
+                                  _proof!,
+                                  width: 52,
+                                  height: 52,
+                                  fit: BoxFit.cover,
+                                ),
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: <Widget>[
+                                    Text(
+                                      "Receipt attached",
+                                      style: tStyle(12.5, 8, c: ink),
+                                    ),
+                                    Text(
+                                      "Tap to change",
+                                      style: tStyle(10.5, 5, c: muted),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              GestureDetector(
+                                onTap: () => setState(() => _proof = null),
+                                child: Icon(
+                                  Icons.close_rounded,
+                                  size: 20,
+                                  color: muted,
+                                ),
+                              ),
+                            ],
+                          ),
                   ),
-                if (_stage == 1) ...<Widget>[
-                  Text(
-                    "Enter the 6-digit code sent to ${_mobile.text}.",
-                    textAlign: TextAlign.center,
-                    style: tStyle(13, 6, c: muted),
-                  ),
-                  const SizedBox(height: 12),
-                  inputField(
-                    dk,
-                    "One-Time Code",
-                    Icons.sms_outlined,
-                    _code,
-                    kb: TextInputType.number,
-                    f: <TextInputFormatter>[
-                      ...digits,
-                      LengthLimitingTextInputFormatter(6),
-                    ],
-                    onChanged: () => setState(() {}),
-                  ),
-                  // DEMO ONLY: remove when a real SMS/approval gateway is connected.
-                  Text(
-                    "Demo mode — your code is $_otp",
-                    style: tStyle(11.5, 7, c: kGold),
-                  ),
-                  const SizedBox(height: 12),
-                ],
+                ),
                 if (_err != null)
                   Padding(
-                    padding: const EdgeInsets.only(bottom: 12),
+                    padding: const EdgeInsets.only(top: 10),
                     child: Text(
                       _err!,
-                      textAlign: TextAlign.center,
-                      style: tStyle(12, 7, c: Colors.redAccent.shade200),
+                      style: tStyle(
+                        11.5,
+                        7,
+                        c: Colors.redAccent.shade200,
+                        h: 1.4,
+                      ),
                     ),
                   ),
-                AnimatedOpacity(
-                  opacity: _ready ? 1 : 0.45,
-                  duration: const Duration(milliseconds: 200),
+                const SizedBox(height: 14),
+                Opacity(
+                  opacity: _canSubmit ? 1 : 0.5,
                   child: goldBtn(
-                    _stage == 0 && !_isCard
-                        ? "Send Code"
-                        : "Pay ${peso(widget.amount)}",
-                    _ready ? _onAction : null,
-                    icon: _stage == 0 && !_isCard
-                        ? Icons.sms_rounded
-                        : Icons.lock_rounded,
-                    h: 56,
+                    "Submit proof",
+                    _submit,
+                    icon: Icons.send_rounded,
+                    h: 54,
                     r: 16,
                     fs: 15,
                   ),
                 ),
                 const SizedBox(height: 12),
                 Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: <Widget>[
                     Icon(Icons.verified_user_outlined, size: 14, color: muted),
                     const SizedBox(width: 6),
-                    Text(
-                      "Secure, encrypted payment",
-                      style: tStyle(11.5, 6, c: muted),
+                    Expanded(
+                      child: Text(
+                        "Your slot is held while our staff verify your payment. Wrong or fake proof will be rejected.",
+                        style: tStyle(10.5, 5, c: muted, h: 1.45),
+                      ),
                     ),
                   ],
                 ),
